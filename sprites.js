@@ -16,7 +16,7 @@ export function createAtlas(){
    for(let f=0;f<4;f++){const rows=base.slice();const legs=f===0?['...KK.KK....','..KK...KK...']:f===1?['....KKK.....','....KK.K....']:f===2?['...KK.KK....','....KK.KK...']:['....KKK.....','...K.KK.....'];rows[10]=dir==='left'?legs[0].split('').reverse().join(''):legs[0];rows[11]=dir==='left'?legs[1].split('').reverse().join(''):legs[1];if(f%2===1)rows[7]=base[7].replace('F','B');add(dir+'-walk'+f,rows);}
    const fly=base.slice();fly[10]='...KKKK.....';fly[11]='....KK......';add(dir+'-fly',fly);
  }
- add('hive',hive);add('bee0',bee);add('bee1',['.......','..W.W..','.WKKKW.','.KYKYK.','KYKYKYK','.KKKKK.','..K.K..']);add('tree',tree);
+ add('grass',['...G.G....','..GG.GG...','.GGGGGGG..','GGLGGGLGG.','.GGGGGGGG.','..GGGGGG..','...GHHG...'],);add('coin',['..HHH..','.HYYYH.','HYHYHYH','HYHYHYH','HYHYHYH','.HYYYH.','..HHH..']);add('hive',hive);add('bee0',bee);add('bee1',['.......','..W.W..','.WKKKW.','.KYKYK.','KYKYKYK','.KKKKK.','..K.K..']);add('tree',tree);
  return {canvas,frames};
 }
 export function drawBatch(ctx,atlas,queue){for(const item of queue){const f=atlas.frames.get(item.name);if(!f)continue;const size=item.size??CELL;ctx.drawImage(atlas.canvas,f.x,f.y,CELL,CELL,Math.round(item.x-size/2),Math.round(item.y-size/2),size,size);}}
