@@ -98,7 +98,7 @@ export function launch(s) {
   const power=Math.max(.1,s.charge);
   s.ball={...LAUNCH,vx:0,vy:-(760+power*250)};
   s.charge=0; s.mode='play'; s.launching=true;
-  s.motion='fly'; s.direction='up'; s.saved=5; s.stallTime=0;
+  s.motion='fly'; s.direction='up'; s.saved=5+2*s.inventory.tabi; s.stallTime=0;
   s.stallX=LAUNCH.x; s.stallY=LAUNCH.y;
   s.events.push({type:'launch'});
 }

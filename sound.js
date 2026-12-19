@@ -55,8 +55,8 @@ export function playSound(e){
     case 'reveal':tone(440,.08,900,0,'triangle');break;
     case 'level':case 'win':
       [523,659,784,1046].forEach((hz,i)=>tone(hz,.21,hz,i*.07));break;
-    case 'pickup':tone(660,.08);tone(880,.12,880,.07);break;
-    case 'defeat':case 'bossHit':leaves();tone(396,.14,120);break;
+    case 'evolve':case 'treasure':case 'pickup':tone(660,.08);tone(880,.12,880,.07);break;
+    case 'blast':case 'defeat':case 'bossHit':leaves();tone(396,.14,120);break;
     case 'lightning':leaves(.2);tone(820,.15,140);break;
     case 'boss':tone(165,.28);tone(82,.44,82,.24);break;
     case 'drain':case 'sting':case 'over':tone(210,.25,65);break;

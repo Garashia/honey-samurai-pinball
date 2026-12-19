@@ -1,147 +1,148 @@
-import {H, R, dist, rng, generateMap, readyBall, move, resetBall} from './field.js?v=4';
-export * from './field.js?v=4';
+import {H,R,dist,rng,generateMap,readyBall,move,resetBall,isOpen} from './field.js?v=5';
+import {equipment,checkLevel,chest} from './equipment.js?v=5';
+export * from './field.js?v=5';
+export * from './equipment.js?v=5';
 
-export const GOAL=12, PICKUP_DELAY=.85, REROLL_PRICE=5, EXIT_RADIUS=29;
-const REACH=27, PICKUP_RADIUS=R+12, BURST_RADIUS=43;
-export const TOOLS=[
-  {id:'star',name:'風車手裏剣',uses:3,trigger:'斬撃',desc:'進む先に刃を飛ばし、草と蜂を貫く。'},
-  {id:'bolt',name:'雷のばち',uses:3,trigger:'太鼓',desc:'太鼓に当てると蜂に落雷。いなければ草を刈る。'},
-  {id:'bell',name:'招き鈴',uses:2,trigger:'打ち返し',desc:'バーで打ち返すと光った巣と小判を一括回収。'},
-  {id:'charm',name:'身代わり札',uses:1,trigger:'落下',desc:'残機を失う落下を一度だけ防ぐ。'},
-  {id:'fan',name:'紅葉扇',uses:3,trigger:'草刈り',desc:'半分刈った草むらを、一気に刈り尽くす。'},
-  {id:'shell',name:'返しの笠',uses:2,trigger:'被弾',desc:'蜂の針を防いで、その場で反撃する。'}
-];
-export const toolById=id=>TOOLS.find(t=>t.id===id);
+export const RUN_SECONDS=600, PICKUP_DELAY=.85, EXIT_RADIUS=29;
+export const BOSS_TIMES=[90,210,330,450,540];
+const BURST_RADIUS=43;
 const point=p=>({x:p.x,y:p.y});
 const at=(s,type,p,extra={})=>s.events.push({type,...point(p),...extra});
-export const nextXP=level=>24+8*(level-1);
+export const reach=s=>s.evolved.blade?42:24+3*s.inventory.blade;
+export const clock=s=>{
+  const left=Math.max(0,Math.ceil(RUN_SECONDS-s.elapsed));
+  return String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+};
 
-function guard(s,p) {
-  if(s.boss||s.enemies.length>=5||s.enemies.some(e=>e.home===p.index))return;
+function guard(s,p){
+  if(!p||s.enemies.length>=Math.min(8,3+s.wave)||s.enemies.some(e=>e.home===p.index))return;
   const phase=p.index*1.1;
-  s.enemies.push({x:p.x+32*Math.cos(phase),y:p.y,home:p.index,phase,alive:true});
+  const hp=s.wave>=4?3:s.wave>=2?2:1;
+  s.enemies.push({x:p.x+32*Math.cos(phase),y:p.y,home:p.index,phase,hp,alive:true,flash:0,latch:false});
 }
-
 export function newState(seed){
   const map=generateMap(seed);
   const state={
-    ...map,ball:readyBall(),mode:'ready',left:.48,right:Math.PI-.48,charge:0,
+    ...map,...equipment(),ball:readyBall(),mode:'ready',left:.48,right:Math.PI-.48,charge:0,
     score:0,honey:0,coins:0,lives:3,hp:3,level:1,xp:0,
-    inventory:Object.fromEntries(TOOLS.map(t=>[t.id,0])),choices:[],rerolled:false,
-    random:rng(map.seed^0xb7540f4), enemies:[],boss:null,items:[],projectiles:[],
+    random:rng(map.seed^0xb7540f4),enemies:[],boss:null,items:[],projectiles:[],
+    wave:0,nextGuard:7,nextBoss:0,bossKills:0,ice:0,cradle:0,
     time:0,elapsed:0,events:[],saved:0,invincible:0,attackCooldown:0,
     slash:0,chain:0,chainLeft:0,swingDelay:0,boostCooldown:0,
     bumperFlash:map.bumpers.map(()=>0),direction:'up',motion:'idle',
     walkPhase:0,launching:false,stallTime:0,stallX:391,stallY:527,
     cutCount:0,defeated:0,bestCut:0
   };
-  guard(state,state.patches[3]); guard(state,state.patches[4]);
+  guard(state,state.patches[3]);guard(state,state.patches[4]);
   return state;
 }
-
-// Draft actual consumables. No stat mutations or time-based rewards.
-function draft(s,exclude=[]) {
-  const pool=TOOLS.map(t=>t.id).filter(id=>!exclude.includes(id));
-  s.choices=[];
-  while(s.choices.length<3){
-    const i=Math.floor(s.random()*pool.length);
-    s.choices.push(pool.splice(i,1)[0]);
+function use(s,id,delay,p){
+  if(!s.inventory[id]||s.cool[id]>0)return false;
+  s.cool[id]=delay;
+  at(s,'used',p,{id});return true;
+}
+export function drop(s,x,y,type,amount=1,patch=null){
+  // Coins dropped repeatedly on the same patrol route stay in one stack.
+  if(type==='coin'&&patch===null){
+    const stack=s.items.find(it=>it.type==='coin'&&it.patch===null&&Math.hypot(it.x-x,it.y-y)<35);
+    if(stack){amount+=stack.amount;s.items.splice(s.items.indexOf(stack),1);}
   }
-}
-function checkLevel(s) {
-  if(s.mode!=='play'||s.xp<nextXP(s.level))return;
-  s.xp-=nextXP(s.level); s.level++;
-  s.mode='pick'; s.rerolled=false; draft(s);
-  s.events.push({type:'level'});
-}
-export function reroll(s) {
-  if(s.mode!=='pick'||s.coins<REROLL_PRICE||s.rerolled)return false;
-  s.coins-=REROLL_PRICE; s.rerolled=true;
-  draft(s,s.choices);
-  return true;
-}
-export function pick(s,index) {
-  if(s.mode!=='pick'||!Number.isInteger(index)||!s.choices[index])return false;
-  const item=toolById(s.choices[index]);
-  s.inventory[item.id]+=item.uses;
-  s.mode='play'; s.choices=[];
-  s.events.push({type:'pickup',id:item.id});
-  checkLevel(s); // carry overflow across multiple levels from a single haul
-  return true;
-}
-function use(s,id,p) {
-  if(!s.inventory[id])return false;
-  s.inventory[id]--; at(s,'used',p,{id}); return true;
-}
-export function drop(s,x,y,type,amount=1,patch=null) {
   const it={x,y,type,amount,patch,born:s.elapsed,readyAt:s.elapsed+PICKUP_DELAY,departed:false};
-  s.items.push(it); at(s,'reveal',it,{kind:type});
-  return it;
+  s.items.push(it);at(s,'reveal',it,{kind:type});return it;
 }
 export const available=(s,it)=>it.departed&&s.elapsed>=it.readyAt;
-
-function refresh(s) {
-  // Harvest in another meadow (or hit a drum) before a cleared patch sprouts again.
+function refresh(s,drum){
   for(const p of s.patches){
     if(!p.taken||dist(p,s.ball)<80)continue;
-    if(p.lastHarvest===s.honey&&!s.regrowOnDrum)continue;
-    p.round++; p.cut=0; p.taken=p.revealed=p.cleared=false;
+    if(p.lastHarvest===s.honey&&!drum)continue;
+    p.round++;p.cut=0;p.taken=p.revealed=p.cleared=false;
     p.tufts.forEach(t=>t.cut=false);
     at(s,'grow',p);
   }
 }
-function invokeQueen(s) {
-  s.boss={x:195,y:120,hp:3,phase:0,latch:false,flash:0};
-  s.enemies.length=0;
-  s.events.push({type:'boss'});
+function waves(s){
+  const wave=Math.min(4,Math.floor(s.elapsed/120));
+  if(wave!==s.wave){s.wave=wave;s.events.push({type:'wave'});}
+  if(s.elapsed>=s.nextGuard){
+    s.nextGuard=s.elapsed+7-s.wave;
+    const target=s.patches.find(p=>dist(s.ball,p)>125&&!s.enemies.some(e=>e.home===p.index));
+    guard(s,target);
+  }
+  if(s.elapsed>=BOSS_TIMES[s.nextBoss]){
+    s.nextBoss++;
+    if(!s.boss){
+      const max=3+s.nextBoss;
+      s.boss={x:195,y:120,hp:max,max,phase:0,latch:false,flash:0};
+      s.events.push({type:'boss'});
+    }
+  }
 }
-export function collect(s,ring=false) {
-  ring=ring&&s.inventory.bell>0;
-  let rang=false;
+function harvest(s,it){
+  const amount=10+2*s.inventory.pouch;
+  s.honey++;s.score+=500;s.xp+=amount;
+  const p=s.patches[it.patch];
+  if(p){p.taken=true;p.lastHarvest=s.honey;}
+  at(s,'hive',it,{amount});
+  if(s.inventory.heart&&++s.herbs>=7-s.inventory.heart){
+    s.herbs=0;s.hp=Math.min(3,s.hp+1);
+  }
+  // Keep the drain meaningful while supporting a full ten-minute run.
+  if(s.honey%12===0&&s.lives<5){s.lives++;s.events.push({type:'life'});}
+}
+export function collect(s,ring=false){
+  ring=ring&&s.inventory.bell>0&&!s.cool.bell;
+  const range=20+5*s.inventory.cord;
+  let rang=false,freeze=false,throwGold=false;
   const keep=[];
   for(const it of s.items){
     const d=dist(s.ball,it);
-    if(d>EXIT_RADIUS)it.departed=true;
-    if(!available(s,it)||(!ring&&d>PICKUP_RADIUS)){keep.push(it);continue;}
-    if(ring&&d>PICKUP_RADIUS)rang=true;
-    if(it.type==='hive'){
-      s.honey++; s.score+=500; s.xp+=10;
-      const patch=s.patches[it.patch];
-      if(patch){patch.taken=true;patch.lastHarvest=s.honey;}
-      at(s,'hive',it);
-      if(!s.boss&&s.honey>=GOAL)invokeQueen(s);
-      if(!s.boss){
-        const target=s.patches.find(p=>dist(s.ball,p)>125&&!s.enemies.some(e=>e.home===p.index)&&!p.taken);
-        if(target)guard(s,target);
-      }
+    if(d>Math.max(EXIT_RADIUS,range+5))it.departed=true;
+    if(!available(s,it)||(!ring&&d>range)){keep.push(it);continue;}
+    if(ring&&d>range)rang=true;
+    if(it.type==='hive'){harvest(s,it);freeze=true;}
+    else if(it.type==='chest'){
+      s.score+=1000;at(s,'treasure',it);chest(s);
     }else{
-      s.coins+=it.amount; s.score+=it.amount*25; at(s,'coin',it,{amount:it.amount});
+      s.coins+=it.amount;s.score+=it.amount*25;at(s,'coin',it,{amount:it.amount});throwGold=true;
     }
   }
   s.items=keep;
-  if(rang)use(s,'bell',s.ball);
+  if(rang)use(s,'bell',24-5*s.inventory.bell,s.ball);
+  // Resolve attacks after collection, preserving any fresh loot they create.
+  if(freeze&&use(s,'ice',8,s.ball)){
+    s.ice=s.evolved.ice?4:1+.5*s.inventory.ice;
+    if(s.evolved.ice)for(const e of targets(s))hurtEnemy(s,e);
+  }
+  if(throwGold)strike(s,s.ball,'coinshot');
 }
-
-function hurtEnemy(s,e) {
+function targets(s){
+  const live=s.enemies.filter(e=>e.alive);
+  return s.boss?[s.boss,...live]:live;
+}
+function hurtEnemy(s,e,power=1){
+  if(e.flash>0||e.alive===false)return;
+  e.hp=Math.max(0,e.hp-power);
   if(e===s.boss){
-    if(e.flash>0)return;
-    e.hp--; e.flash=.55; e.latch=true;
-    s.score+=1000; at(s,'bossHit',e,{hp:e.hp});
-    if(e.hp===0){
-      s.mode='win'; s.score+=3000+s.lives*500; s.events.push({type:'win'});
+    e.flash=.48;e.latch=true;
+    s.score+=200;at(s,'bossHit',e,{hp:e.hp});
+    if(!e.hp){
+      s.boss=null;s.bossKills++;s.score+=2500;s.xp+=15;
+      const where=isOpen(e,10,s.bumpers)?e:s.patches[2];
+      drop(s,where.x,where.y,'chest');at(s,'bossDown',e);
     }
-  }else if(e.alive){
-    e.alive=false; s.defeated++; s.score+=150; s.xp+=3;
-    at(s,'defeat',e,{radius:BURST_RADIUS}); drop(s,e.x,e.y,'coin',2);
+  }else if(!e.hp){
+    e.alive=false;s.defeated++;s.score+=150;s.xp+=3;
+    at(s,'defeat',e,{radius:BURST_RADIUS});drop(s,e.x,e.y,'coin',2);
     mow(s,e,BURST_RADIUS);
+  }else{
+    e.flash=.25;e.latch=true;at(s,'hit',e);
   }
 }
-
 // At 240 Hz a fast slash crosses many tufts. Cut the entire swept strip even
 // between sound/animation beats. A meadow grants each reward just once.
-export function mow(s,origin,radius=REACH) {
+export function mow(s,origin,radius=reach(s)) {
   let total=0;
-  const blades=[];
+  const blades=[],bombs=[];
   for(const p of s.patches){
     if(p.cut===p.tufts.length||dist(p,origin)>radius+73)continue;
     const before=p.cut;
@@ -155,8 +156,11 @@ export function mow(s,origin,radius=REACH) {
     if(!p.revealed&&p.cut*2>=p.tufts.length){
       p.revealed=true;
       drop(s,p.x,p.y,'hive',1,p.index);
-      if(p.cut<p.tufts.length&&use(s,'fan',p)){
-        for(const t of p.tufts)if(!t.cut)cut(t);
+      if(s.inventory.fan&&p.cut<p.tufts.length){
+        const r=s.evolved.fan?120:30+8*s.inventory.fan;
+        at(s,'wind',p,{radius:r});
+        for(const t of p.tufts)if(!t.cut&&dist(t,p)<=r)cut(t);
+        if(s.evolved.fan)bombs.push({p,r,wind:true});
       }
     }
     if(!p.cleared&&p.cut*5>=p.tufts.length*4){
@@ -171,6 +175,7 @@ export function mow(s,origin,radius=REACH) {
       drop(s,edge.x,edge.y,'coin',3+(prior?.amount??0),p.index);
       s.score+=200; s.xp+=2;
       at(s,'clear',p);
+      if(use(s,'fire',1.2,p))bombs.push({p,r:s.evolved.fire?118:40+12*s.inventory.fire});
     }
   }
   if(total){
@@ -179,102 +184,128 @@ export function mow(s,origin,radius=REACH) {
     s.cutCount+=total; s.score+=total*5;
     at(s,'grass',origin,{blades,chain:s.chain});
   }
+  for(const {p,r,wind} of bombs){
+    if(!wind){
+      at(s,'blast',p,{radius:r});
+      for(const e of targets(s))if(dist(e,p)<r)hurtEnemy(s,e,s.evolved.fire?3:1);
+    }
+    mow(s,p,r);
+  }
   return total;
 }
-function arc(s,b) {
-  s.slash=.15; s.swingDelay=.105;
-  at(s,'slash',b,{angle:Math.atan2(b.vy,b.vx)});
-  const speed=Math.hypot(b.vx,b.vy);
-  if(speed>0&&use(s,'star',b)){
-    const k=660/speed;
-    s.projectiles.push({...point(b),vx:b.vx*k,vy:b.vy*k,life:.69});
+function blades(s,id,b){
+  if(!use(s,id,id==='star'?1.6:.65,b))return;
+  const moon=id==='moon',evolved=s.evolved[id];
+  const count=evolved?(moon?5:8):s.inventory[id];
+  const angle=moon?-Math.PI/2:Math.atan2(b.vy,b.vx);
+  const spacing=moon ? .3 : evolved?Math.PI/4:.23;
+  for(let i=0;i<count;i++){
+    const a=angle+(i-(count-1)/2)*spacing;
+    s.projectiles.push({...point(b),id,vx:640*Math.cos(a),vy:640*Math.sin(a),
+      life:.92,r:moon?(evolved?38:24):17,hit:new Set()});
   }
 }
-function attack(s,dt) {
-  const b=s.ball;
+function attack(s,dt){
+  const b=s.ball,r=reach(s);
   const grass=mow(s,b);
   let hit=false;
   if(!s.attackCooldown){
-    for(const e of s.enemies){
-      if(e.alive&&dist(e,b)<REACH+3){hurtEnemy(s,e);hit=true;}
+    for(const e of targets(s)){
+      if(!e.flash&&!e.latch&&dist(e,b)<r+(e===s.boss?12:3)){
+        hurtEnemy(s,e,s.evolved.blade?3:s.inventory.blade>=3?2:1);hit=true;
+      }
     }
-    const q=s.boss;
-    if(q&&!q.flash&&!q.latch&&dist(q,b)<REACH+12){hurtEnemy(s,q);hit=true;}
   }
   if(hit||(grass&&!s.swingDelay)){
-    arc(s,b);
-    if(hit)s.attackCooldown=.36;
+    s.slash=.15;s.swingDelay=.105;
+    at(s,'slash',b,{angle:Math.atan2(b.vy,b.vx),reach:r});
+    if(Math.hypot(b.vx,b.vy)>0)blades(s,'star',b);
+    if(hit)s.attackCooldown=.36-.07*s.inventory.stone;
   }
   for(const star of s.projectiles){
-    star.x+=star.vx*dt; star.y+=star.vy*dt; star.life-=dt;
-    mow(s,star,20);
-    for(const e of s.enemies)if(e.alive&&dist(star,e)<24)hurtEnemy(s,e);
-    if(s.boss&&dist(star,s.boss)<30&&!star.hitBoss){
-      hurtEnemy(s,s.boss);star.hitBoss=true;
+    star.x+=star.vx*dt;star.y+=star.vy*dt;star.life-=dt;
+    mow(s,star,star.r);
+    for(const e of targets(s)){
+      if(dist(star,e)<star.r+7&&!star.hit.has(e)){
+        hurtEnemy(s,e);star.hit.add(e);
+      }
     }
   }
-  s.projectiles=s.projectiles.filter(p=>p.life>0&&p.x>15&&p.x<374&&p.y>16&&p.y<550);
+  if(s.projectiles.length)s.projectiles=s.projectiles.filter(p=>p.life>0&&p.x>15&&p.x<374&&p.y>16&&p.y<550);
 }
-function thunder(s,drum) {
-  if(!s.inventory.bolt)return;
-  const nearest=arr=>arr.reduce((a,b)=>!a||dist(a,drum)>dist(b,drum)?b:a,null);
-  const enemy=s.boss??nearest(s.enemies.filter(e=>e.alive));
-  if(enemy?.flash>0)return;
-  const target=enemy??nearest(s.patches.filter(p=>!p.revealed));
-  if(!target||!use(s,'bolt',drum))return;
-  at(s,'lightning',drum,{end:point(target)});
-  if(enemy)hurtEnemy(s,enemy); else mow(s,target,48);
+function strike(s,from,id){
+  if(!s.inventory[id]||s.cool[id])return;
+  const enemies=targets(s).filter(e=>!e.flash).sort((a,b)=>dist(a,from)-dist(b,from));
+  const backup=id==='bolt'&&!enemies.length?s.patches.filter(p=>!p.revealed).sort((a,b)=>dist(a,from)-dist(b,from))[0]:null;
+  if(!enemies.length&&!backup)return;
+  use(s,id,id==='bolt' ? .9 : 1.5,from);
+  if(backup){at(s,'lightning',from,{end:point(backup)});mow(s,backup,48);}
+  for(const e of enemies.slice(0,s.evolved[id]?Infinity:s.inventory[id])){
+    if(e.alive===false)continue;
+    at(s,id==='bolt'?'lightning':'gold',from,{end:point(e)});
+    hurtEnemy(s,e,s.evolved[id]?2:1);
+  }
 }
-function patrol(s,dt) {
+function patrol(s,dt){
+  const speed=s.ice?0:dt*(1.45+.2*s.wave);
   for(const e of s.enemies){
     const p=s.patches[e.home];
-    e.phase+=dt*(1.45+.04*s.honey);
-    e.x=p.x+32*Math.cos(e.phase); e.y=p.y+18*Math.sin(e.phase);
+    e.phase+=speed;
+    e.x=p.x+32*Math.cos(e.phase);e.y=p.y+18*Math.sin(e.phase);
+    e.flash=Math.max(0,e.flash-dt);
+    if(dist(e,s.ball)>50)e.latch=false;
   }
   const q=s.boss;
   if(!q)return;
-  q.flash=Math.max(0,q.flash-dt);
-  q.phase+=dt*1.35;
-  q.x=195+100*Math.sin(q.phase); q.y=145-25*Math.cos(2*q.phase);
+  q.flash=Math.max(0,q.flash-dt);q.phase+=speed*.9;
+  q.x=195+100*Math.sin(q.phase);q.y=145-25*Math.cos(2*q.phase);
   if(dist(q,s.ball)>58)q.latch=false;
 }
-function sting(s,e) {
-  if(s.invincible||!e.alive&&e!==s.boss)return;
-  if(use(s,'shell',s.ball))hurtEnemy(s,e);
+function sting(s,e){
+  if(s.invincible||s.ice||e.flash||e.alive===false)return;
+  if(use(s,'shell',32-7*s.inventory.shell,s.ball))hurtEnemy(s,e,3);
   else{
-    s.hp--; at(s,'sting',s.ball);
+    s.hp--;at(s,'sting',s.ball);
     if(!s.hp){s.lives--;s.hp=3;resetBall(s);}
   }
   s.invincible=1.2;
 }
 
-export function step(s,input,dt) {
+export function step(s,input,dt){
   if(s.mode!=='play'&&s.mode!=='ready')return;
   s.time+=dt;
   for(let i=0;i<s.bumpers.length;i++)s.bumperFlash[i]=Math.max(0,s.bumperFlash[i]-dt);
-  for(const k of ['slash','swingDelay','chainLeft','attackCooldown','saved','boostCooldown','invincible'])
+  for(const k of ['slash','swingDelay','chainLeft','attackCooldown','saved','boostCooldown','invincible','ice'])
     s[k]=Math.max(0,s[k]-dt);
   const hits=move(s,input,dt);
   if(s.mode==='ready')return;
-  s.elapsed+=dt;
   const b=s.ball;
   if(s.stallTime>2.1){resetBall(s);s.events.push({type:'unstuck'});return;}
   if(b.y>H+8){
     if(s.saved>0)s.events.push({type:'save'});
-    else if(!use(s,'charm',b)){s.lives--;s.hp=3;s.events.push({type:'drain'});}
+    else if(!use(s,'charm',90-15*s.inventory.charm,b)){s.lives--;s.hp=3;s.events.push({type:'drain'});}
     resetBall(s);return;
   }
+  // Parking on a held flipper is allowed for aiming, but cannot run out the clock.
+  s.cradle=b.y>480&&(input.left||input.right)&&Math.hypot(b.vx,b.vy)<45?s.cradle+dt:0;
+  if(s.cradle>1.2)return;
+  s.elapsed+=dt;
+  if(s.elapsed>=RUN_SECONDS-1e-8){
+    s.elapsed=RUN_SECONDS;s.mode='win';s.score+=3000+s.lives*500;
+    s.events.push({type:'win'});return;
+  }
+  for(const id in s.cool)if(s.cool[id])s.cool[id]=Math.max(0,s.cool[id]-dt);
+  waves(s);
   if(!s.launching){
     patrol(s,dt);
-    if(hits.drum)thunder(s,hits.drum);
-    if(s.mode==='win')return;
+    if(hits.drum)strike(s,hits.drum,'bolt');
+    if(hits.flip)blades(s,'moon',b);
     attack(s,dt);
-    if(s.mode==='win')return;
-    collect(s,!!s.inventory.bell&&hits.flip);
-    s.regrowOnDrum=!!hits.drum;
-    refresh(s);
-    for(const e of s.enemies)if(e.alive&&dist(b,e)<R+7)sting(s,e);
-    if(s.boss&&!s.boss.flash&&dist(b,s.boss)<R+12)sting(s,s.boss);
+    collect(s,hits.flip);
+    refresh(s,hits.drum);
+    for(const e of targets(s)){
+      if(s.mode==='play'&&dist(b,e)<R+(e===s.boss?12:7))sting(s,e);
+    }
     s.enemies=s.enemies.filter(e=>e.alive);
     checkLevel(s);
   }

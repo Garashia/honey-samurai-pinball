@@ -1,7 +1,7 @@
-import {GOAL,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=4';
-import {makeRenderer,icon} from './render.js?v=4';
-import {scenery} from './art.js?v=4';
-import {playSound,toggleSound} from './sound.js?v=4';
+import {SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=5';
+import {makeRenderer,icon} from './render.js?v=5';
+import {scenery} from './art.js?v=5';
+import {playSound,toggleSound} from './sound.js?v=5';
 
 const $=id=>document.getElementById(id);
 const renderer=makeRenderer($('game'));
@@ -15,7 +15,7 @@ const normal=slots.map(id=>({nodes:[...$(id).childNodes],label:$(id).ariaLabel})
 const input={left:false,right:false,launch:false};
 const held={left:new Set(),right:new Set(),launch:new Set()};
 const keys={KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'launch'};
-const storeKey='honey-samurai-harvest-best';
+const storeKey='honey-samurai-ten-minutes-best';
 let s=newState(), best=0, dialog='', until=0, cooldown=0, cache='', freeze=0;
 try{best=Number(localStorage.getItem(storeKey)||0)||0;}catch{}
 
@@ -31,16 +31,46 @@ function clearInput(){
   }
   s.charge=0;
 }
-function show(msg,duration=1.45){
+let priority=0;
+function show(msg,duration=1.45,weight=0){
+  if(until>s.time&&priority>weight)return;
+  priority=weight;
   text('notice',msg);until=s.time+duration;
+}
+function belt(){
+  const key=Object.values(s.inventory).join(',')+':'+Object.keys(s.evolved).join(',');
+  if(cache===key)return;
+  cache=key;$('belt').replaceChildren();
+  for(const kind of ['weapon','amulet']){
+    const group=document.createElement('div'),gear=owned(s,kind);
+    const tag=document.createElement('b');
+    tag.textContent=(kind==='weapon'?'武器':'守り')+' '+gear.length+'/'+SLOTS;
+    group.append(tag);
+    for(let i=0;i<SLOTS;i++){
+      const box=document.createElement('span'),t=gear[i];
+      if(t){
+        const l=s.inventory[t.id];
+        box.title=nameOf(s,t.id)+' Lv.'+l+'　'+(s.evolved[t.id]?t.bonus:t.describe(l));
+        box.ariaLabel=box.title;
+        if(s.evolved[t.id])box.className='evolved';
+        else if(l===t.max)box.className='max';
+        const n=document.createElement('i');n.textContent=s.evolved[t.id]?'★':l;
+        box.append(picture(t.id),n);
+      }
+      group.append(box);
+    }
+    $('belt').append(group);
+  }
 }
 function hud(){
   const hp='♥'.repeat(s.hp)+'♡'.repeat(3-s.hp);
   text('lives',s.lives+' / '+hp);text('coins',s.coins);
   text('score',String(s.score).padStart(6,'0'));
-  text('hives',s.boss?s.honey+' 個':s.honey+' / '+GOAL);
+  text('hives',s.honey);text('timer',clock(s));
+  $('timer').classList.toggle('last',s.elapsed>=540);
   text('level','Lv. '+s.level);
   text('xp',s.xp+' / '+nextXP(s.level)+' XP');
+  text('wave',s.boss?'大蜂 '+s.boss.hp+'/'+s.boss.max:'第 '+(s.wave+1)+' 波');
   $('progress').style.width=Math.min(100,100*s.xp/nextXP(s.level))+'%';
   powerBar.style.width=Math.round(100*s.charge)+'%';
   if(s.score>best){
@@ -48,27 +78,18 @@ function hud(){
     try{localStorage.setItem(storeKey,String(best));}catch{}
   }
   text('best','最高 '+String(best).padStart(6,'0'));
-  const key=Object.values(s.inventory).join(',');
-  if(key!==cache){
-    cache=key;$('belt').replaceChildren();
-    for(const t of TOOLS){
-      if(!s.inventory[t.id])continue;
-      const tag=document.createElement('span');
-      tag.title=t.name+'　'+t.desc;
-      tag.ariaLabel=t.name+' 残り'+s.inventory[t.id]+'回';
-      tag.append(picture(t.id),String(s.inventory[t.id]));$('belt').append(tag);
-    }
-  }
-  if(dialog==='pick')text('notice','道具をひとつ拾う');
+  belt();
+  if(dialog==='pick')text('notice','選択中は時間停止　ひとつ選ぼう');
   else if(dialog==='pause')text('notice','一時停止中');
   else if(s.mode==='ready'&&input.launch)text('notice','離して発射　'+Math.round(s.charge*100)+'％');
+  else if(s.mode==='play'&&s.cradle>1.2)text('notice','時間停止中　バーを離して再開');
   else if(s.time>=until){
-    text('notice',s.mode==='ready'?'発射を長押しして離す':s.boss?'大蜂　'+'♥'.repeat(s.boss.hp):'あと '+(GOAL-s.honey)+' 巣で大蜂出現');
+    text('notice',s.mode==='ready'?'発射を長押しして離す':s.items.some(i=>i.type==='chest')?'光った宝箱を拾おう！':s.boss?'大蜂を倒すと宝箱！':'草を半分刈って、光った巣を回収');
   }
-  text('mission',s.boss?'大蜂から離れ、再び斬り込もう':'草を半分刈って、光った巣を拾おう');
+  text('mission',s.boss?'大蜂を倒せば宝箱　生存で勝利':'10分生き残ろう！　巣12個で残機＋1');
 }
 function panelState(name,title,body,main,extra=''){
-  clearInput();dialog=name;panel.hidden=false;
+  clearInput();dialog=name;until=0;panel.hidden=false;
   text('overlayTitle',title);text('overlayText',body);
   $('details').hidden=true;
   $('restart').hidden=!main;text('restart',main);
@@ -97,22 +118,35 @@ function closePanel(resuming=true){
   until=0;hud();
 }
 function drawChoices(){
-  const canRoll=!s.rerolled&&s.coins>=REROLL_PRICE;
-  panelState('pick','Lv. '+s.level+'　道具を拾う','ひとつ選ぶと、条件を満たした時に自動で使う。','',
-    s.rerolled?'入れ替え済み':'候補を入れ替える　小判 '+REROLL_PRICE+' 枚');
-  $('alternative').disabled=!canRoll;
+  const roll=canReroll(s);
+  const room=eligible(s).length>s.choices.length;
+  panelState('pick','Lv. '+s.level+'　装備を選ぶ','同じ品で強化。武器Lv.4 ＋ 対応するお守り ＋ 宝箱で進化。','',
+    s.rerolled?'入れ替え済み':room?'候補を入れ替える　小判 '+REROLL_PRICE+' 枚':'');
+  $('alternative').disabled=!roll;
   choices.replaceChildren();
-  for(const [index,id] of s.choices.entries()){
-    const t=toolById(id),btn=document.createElement('button');
-    const name=document.createElement('b'),desc=document.createElement('span'),uses=document.createElement('small');
-    name.textContent=t.name;desc.textContent=t.desc;uses.textContent=t.trigger+' × '+t.uses;
-    btn.append(picture(id),name,uses,desc);
+  choices.style.setProperty('--count',s.choices.length);
+  for(const [index,k] of slots.entries()){
+    const action=$(k),id=s.choices[index];
+    if(!id){
+      action.disabled=true;action.replaceChildren('―');action.ariaLabel='候補なし';continue;
+    }
+    const t=toolById(id),level=s.inventory[id],next=level+1;
+    const btn=document.createElement('button');
+    const name=document.createElement('b'),desc=document.createElement('span'),rank=document.createElement('small');
+    const type=document.createElement('em'),combo=document.createElement('small');
+    type.textContent=(t.kind==='weapon'?'武器':'お守り')+(level?'・強化':'・新規');
+    type.className=t.kind;
+    name.textContent=t.name;desc.textContent=t.describe(next);
+    rank.textContent='Lv.'+(level?level+' → ':'')+next+' / '+t.max;
+    const other=partner(t);
+    const match=s.inventory[other.id];
+    combo.textContent=(match?'✓ ':'＋ ')+other.name;
+    combo.className=match?'paired':'unpaired';
+    btn.append(type,picture(id),name,rank,desc,combo);
     btn.onclick=()=>choose(index);choices.append(btn);
-    const action=$(slots[index]);
     action.replaceChildren(picture(id),t.name);
-    action.ariaLabel=t.name+'を拾う';
+    action.ariaLabel=t.name+'を選ぶ';
   }
-  // Never let a release from the flipper which earned this level choose a tool.
   cooldown=performance.now()+350;
   choices.firstElementChild.focus({preventScroll:true});
   hud();
@@ -124,16 +158,25 @@ function choose(index){
 function pause(){
   if(dialog==='pause'||dialog==='new'){closePanel();return;}
   if(dialog)return;
-  panelState('pause','一時停止','蜂の巣を12個集め、大蜂を3回斬ろう。','再開','新しい地図');
+  panelState('pause','一時停止　残り '+clock(s),'10分間生き残ると勝利。大蜂の討伐は任意。','再開','新しい地図');
   const lines=[
-    '草を半分刈ると巣が出現。8割で小判も出る。',
-    '一度離れて、光ったら戻って回収。',
-    '蜂を倒すと、周りの草が円形に刈れる。',
-    '巣で10 XP、蜂を斬ると3 XP、8割刈りで2 XP。',
-    'レベルが上がると、使い切りの道具をひとつ拾える。',
-    '小判5枚で候補を一度入れ替えられる。'
+    '草を半分刈ると巣、8割で小判と2 XP。蜂を斬ると周りの草も刈れて3 XP。',
+    '宝は一度離れ、光ったら回収。巣は1個 '+(10+2*s.inventory.pouch)+' XP。12個ごとに残機＋1（上限5）。',
+    '武器とお守りは各6枠。同じ装備を選ぶと強化。小判5枚で候補の入れ替えは1回まで。',
+    '大蜂の宝箱で、Lv.4の武器と対応するお守りがそろえば進化。なければ手持ちを強化。',
+    '【現在の装備】'
   ];
-  for(const t of TOOLS)if(s.inventory[t.id])lines.push(t.name+' ×'+s.inventory[t.id]+'　'+t.desc);
+  for(const t of owned(s)){
+    const level=s.inventory[t.id],delay=Math.ceil(s.cool[t.id]||0);
+    const part=s.evolved[t.id]?'★':'Lv.'+level+'/'+t.max;
+    lines.push(nameOf(s,t.id)+' '+part+(delay?' （あと'+delay+'秒）':'')+'　'+(s.evolved[t.id]?t.bonus:t.describe(level)));
+  }
+  lines.push('【進化の組み合わせ】');
+  for(const w of TOOLS.filter(t=>t.pair)){
+    const a=toolById(w.pair);
+    const tag=s.evolved[w.id]?'★':evolves(s).includes(w)?'宝箱待ち ':s.inventory[w.id]&&s.inventory[a.id]?'✓ ':'';
+    lines.push(tag+w.name+' ＋ '+a.name+' → '+w.awaken+'\n'+w.bonus);
+  }
   text('details',lines.join('\n'));$('details').hidden=false;hud();
 }
 function newGame(){
@@ -207,17 +250,23 @@ function pumpEvents(){
       case 'reveal':if(e.kind==='hive')show('巣が出た！ 離れてから拾おう');break;
       case 'clear':show('八割刈り！ 小判が出た');break;
       case 'coin':show('小判 ＋'+e.amount);break;
-      case 'hive':show('蜂の巣 ＋10 XP');break;
+      case 'hive':show('蜂の巣 ＋'+e.amount+' XP');break;
       case 'level':drawChoices();break;
-      case 'pickup':show(toolById(e.id).name+'を拾った！');break;
-      case 'used':show(toolById(e.id).name+' 発動！');break;
+      case 'pickup':show(toolById(e.id).name+' Lv.'+e.level+' 獲得！',1.8,2);break;
+      case 'evolve':show('進化！ '+nameOf(s,e.id),3,3);break;
+      case 'life':show('蜂の巣12個！ 残機＋1',2,2);break;
+      case 'wave':show('第'+(s.wave+1)+'波　蜂が増えた！',2,2);break;
+      case 'surplus':show('装備完成　体力＋1・小判＋10',2,2);break;
+      case 'jackpot':show('宝箱！ 小判＋15',2,2);break;
+      case 'used':if(['charm','bell','shell'].includes(e.id))show(nameOf(s,e.id)+' 発動！',1.3,1);break;
       case 'sting':show('蜂に刺された！');break;
       case 'save':case 'unstuck':show('残機そのまま。もう一度発射！');break;
       case 'drain':show('残機 −1　バネで再出陣');break;
-      case 'boss':show('大蜂出現！ 3回斬り込もう',2.5);break;
+      case 'boss':show('大蜂出現！ 倒すと宝箱',2.5,2);break;
+      case 'bossDown':show('大蜂を倒した！ 宝箱を拾おう',2.5,2);break;
       case 'win':case 'over':
-        panelState(e.type,e.type==='win'?'大蜂、討ち取ったり！':'ゲームオーバー',
-          '得点 '+s.score+'　蜂の巣 '+s.honey+' 個\n草 '+s.cutCount+' 株　最高 '+s.bestCut+' 連斬\n蜂 '+s.defeated+' 匹　Lv. '+s.level,'もう一度');
+        panelState(e.type,e.type==='win'?'10分生存！　勝利':'ゲームオーバー',
+          '残り '+clock(s)+'　大蜂 '+s.bossKills+' 匹\n得点 '+s.score+'　蜂の巣 '+s.honey+' 個\n草 '+s.cutCount+' 株　最高 '+s.bestCut+' 連斬\n蜂 '+s.defeated+' 匹　Lv. '+s.level,'もう一度');
         break;
     }
   }

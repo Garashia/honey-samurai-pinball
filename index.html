@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101827">
   <title>蜜蜂侍 ｜ はちのすピンボール</title>
-  <link rel="stylesheet" href="./style.css?v=4">
+  <link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
   <canvas id="scenery" aria-hidden="true"></canvas>
@@ -15,6 +15,7 @@
         <canvas data-art="right-idle" aria-hidden="true"></canvas>
         <div><h1>蜜蜂侍</h1><small>はちのすピンボール</small></div>
       </div>
+      <div class="clock"><small>残り時間</small><strong id="timer">10:00</strong></div>
       <div class="options">
         <button id="sound" aria-pressed="false" aria-label="効果音を切り替える">♪ OFF</button>
         <button id="newMap" aria-label="新しい地図" title="新しい地図">↻</button>
@@ -24,12 +25,13 @@
     <section class="stats" aria-label="ゲーム状況">
       <div class="counts">
         <div><small>得点</small><strong id="score">000000</strong></div>
-        <div class="withIcon"><canvas data-art="hive"></canvas><div><small>蜂の巣</small><strong id="hives">0 / 12</strong></div></div>
+        <div class="withIcon"><canvas data-art="hive"></canvas><div><small>蜂の巣</small><strong id="hives">0</strong></div></div>
         <div class="withIcon"><canvas data-art="coin"></canvas><div><small>小判</small><strong id="coins">0</strong></div></div>
         <div><small>残機 ／ 体力</small><strong id="lives">3　♥♥♥</strong></div>
       </div>
-      <div class="xp"><b id="level">Lv. 1</b><div class="track"><i id="progress"></i></div><span id="xp">0 / 24 XP</span></div>
+      <div class="xp"><b id="level">Lv. 1</b><div class="track"><i id="progress"></i></div><span id="xp">0 / 44 XP</span></div>
     </section>
+    <div id="belt" aria-label="装備一覧"></div>
     <div class="cabinet">
       <canvas id="game" width="416" height="576" aria-label="蜜蜂侍のピンボール盤面"></canvas>
       <div class="overlay" id="overlay" hidden>
@@ -47,15 +49,15 @@
     </div>
     <div id="strip">
       <span id="notice" role="status">発射を長押しして離す</span>
-      <div id="belt" aria-label="持ち物"></div>
+      <span id="wave">第1波</span>
     </div>
     <div class="controls" aria-label="ピンボール操作">
       <button id="left" aria-label="左フリッパー"><i class="bar"></i><span>左 <kbd>A / ←</kbd></span></button>
       <button id="launch" aria-label="発射バネ"><i class="spring">↑</i><span>発射 <kbd>SPACE</kbd></span><i id="power"></i></button>
       <button id="right" aria-label="右フリッパー"><span>右 <kbd>D / →</kbd></span><i class="bar"></i></button>
     </div>
-    <footer><span id="mission">草を半分刈って、光った巣を拾おう</span><span id="best">最高 000000</span></footer>
+    <footer><span id="mission">10分生き残ろう！　光った巣で経験値</span><span id="best">最高 000000</span></footer>
   </main>
-  <script type="module" src="./game.js?v=4"></script>
+  <script type="module" src="./game.js?v=5"></script>
 </body>
 </html>

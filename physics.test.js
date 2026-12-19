@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newState,launch,step,segment,circle,generateMap,drop,collect,available,
-  mow,isOpen,pick,reroll,toolById,nextXP,GOAL,H,LEFT,RIGHT,MAX_SPEED,BUMPER_LIMIT} from './physics.js';
+  mow,isOpen,pick,reroll,toolById,nextXP,clock,eligible,owned,TOOLS,SLOTS,chest,evolves,RUN_SECONDS,H,LEFT,RIGHT,MAX_SPEED,BUMPER_LIMIT} from './physics.js';
 const idle={},dt=1/240;
 function field(){
   const s=newState(1);
@@ -57,7 +57,7 @@ test('neither contact nor a bell can bypass a new drop lock',()=>{
   drop(s,60,100,'coin',3);collect(s,true);
   assert.equal(s.coins,0);assert.equal(s.inventory.bell,2);
   s.elapsed+=.86;collect(s,true);
-  assert.equal(s.coins,3);assert.equal(s.inventory.bell,1);
+  assert.equal(s.coins,3);assert.equal(s.inventory.bell,2);assert.equal(s.cool.bell,14);
 });
 test('grass grows again on a later harvest even when coins were left',()=>{
   const s=field(),p=s.patches[0];
@@ -71,11 +71,11 @@ test('grass grows again on a later harvest even when coins were left',()=>{
   mow(s,p,70);assert.equal(s.items.filter(d=>d.type==='coin').length,1);
   assert.equal(s.items.find(d=>d.type==='coin').amount,6);
 });
-test('elapsed time alone cannot give a level, open a shop or win',()=>{
-  const s=field();s.elapsed=1e4;step(s,idle,dt);
+test('time advances waves without giving a level or opening a shop',()=>{
+  const s=field();s.elapsed=215;step(s,idle,dt);
   assert.equal(s.mode,'play');assert.equal(s.level,1);assert.equal(s.xp,0);
 });
-test('level freezes play, rerolls once, carries XP and grants consumables',()=>{
+test('level freezes play, rerolls once, carries XP and grants equipment',()=>{
   const s=field();s.xp=nextXP(1)+4;step(s,idle,dt);
   assert.equal(s.level,2);assert.equal(s.xp,4);assert.equal(s.mode,'pick');
   const initial=s.choices.slice(),ball={...s.ball},t=s.elapsed;
@@ -87,7 +87,7 @@ test('level freezes play, rerolls once, carries XP and grants consumables',()=>{
   assert.ok(s.choices.every(id=>!initial.includes(id)));
   const id=s.choices[1];
   assert.ok(!pick(s,3));assert.ok(pick(s,1));assert.ok(!pick(s,1));
-  assert.equal(s.inventory[id],toolById(id).uses);assert.equal(s.mode,'play');
+  assert.equal(s.inventory[id],1);assert.equal(s.mode,'play');
   assert.deepEqual(s.ball,ball);
 });
 test('large rewards carry over multiple thresholds without losing picks',()=>{
@@ -103,56 +103,153 @@ test('cutting a bee strikes grass beyond the sword, awards XP and drops coins',(
   assert.ok(s.items.some(it=>it.type==='coin'&&it.amount===2));
   assert.ok(s.patches[e.home].tufts.some(t=>t.cut&&Math.hypot(t.x-s.ball.x,t.y-s.ball.y)>28));
 });
-test('fan finishes a patch once, star travels along the approach',()=>{
+test('fan and star scale by level and remain equipped',()=>{
   const s=field(),p=s.patches[0];s.inventory.fan=2;s.inventory.star=2;
   s.ball={x:p.x,y:p.y,vx:200,vy:0};step(s,idle,dt);
-  assert.equal(s.projectiles.length,1);assert.ok(s.projectiles[0].vx>650);
-  assert.equal(s.inventory.star,1);
+  assert.equal(s.projectiles.length,2);assert.ok(s.projectiles[0].vx>630);
+  assert.equal(s.inventory.star,2);assert.ok(s.cool.star>0);
   for(const t of p.tufts)mow(s,t,1);
-  assert.equal(s.inventory.fan,1);assert.equal(p.cut,p.tufts.length);
+  assert.equal(s.inventory.fan,2);assert.equal(s.events.filter(e=>e.type==="wind").length,1);assert.equal(p.cut,p.tufts.length);
 });
-test('lightning consumes a charge only on a drum hit with a target',()=>{
+test('lightning hits multiple enemies and enters cooldown',()=>{
   const s=newState(1),o=s.bumpers[0];s.mode='play';s.inventory.bolt=3;
   s.ball={x:o.x+o.r+8,y:o.y,vx:-70,vy:0};step(s,idle,dt);
-  assert.equal(s.defeated,1);assert.equal(s.inventory.bolt,2);
-  step(s,idle,dt);assert.equal(s.inventory.bolt,2);
+  assert.equal(s.defeated,2);assert.ok(s.cool.bolt>0);
+  step(s,idle,dt);assert.equal(s.inventory.bolt,3);
 });
 test('shell counters a sting and charm is saved for an unprotected drain',()=>{
   const s=newState(4),e=s.enemies[0];s.mode='play';s.inventory.shell=1;
   s.attackCooldown=.2;s.ball={x:e.x,y:e.y,vx:0,vy:0};step(s,idle,dt);
-  assert.equal(s.defeated,1);assert.equal(s.hp,3);assert.equal(s.inventory.shell,0);
+  assert.equal(s.defeated,1);assert.equal(s.hp,3);assert.equal(s.inventory.shell,1);assert.ok(s.cool.shell>0);
   s.inventory.charm=1;s.saved=2;s.ball.y=H+20;step(s,idle,dt);
   assert.equal(s.inventory.charm,1);s.mode='play';s.ball.y=H+20;step(s,idle,dt);
-  assert.equal(s.inventory.charm,0);assert.equal(s.lives,3);
+  assert.equal(s.inventory.charm,1);assert.ok(s.cool.charm>0);assert.equal(s.lives,3);
 });
-test('the 12th hive summons the boss, one pass cannot deal three hits',()=>{
-  const s=field();s.patches=[];s.honey=GOAL-1;
-  const it=drop(s,195,445,'hive');it.departed=true;s.elapsed=1;
-  collect(s);assert.equal(s.boss.hp,3);assert.equal(s.mode,'play');
-  for(let i=0;i<3;i++){
+test('ten minutes of active play wins even with a live boss',()=>{
+  const s=newState(11);assert.equal(clock(s),'10:00');
+  for(let i=0;i<1200;i++)step(s,idle,dt);
+  assert.equal(s.elapsed,0);
+  launch(s);s.elapsed=RUN_SECONDS-2*dt;
+  step(s,idle,dt);assert.ok(s.boss);assert.equal(clock(s),'00:01');
+  step(s,idle,dt);assert.equal(s.mode,'win');assert.equal(clock(s),'00:00');
+  step(s,idle,dt);assert.equal(s.events.filter(e=>e.type==='win').length,1);
+  assert.equal(s.bossKills,0);
+});
+test('last life drained before time runs out ends the run',()=>{
+  const s=field();s.elapsed=599;s.lives=1;s.ball.y=H+20;
+  step(s,idle,dt);assert.equal(s.mode,'over');
+  for(let i=0;i<600;i++)step(s,idle,dt);
+  assert.equal(s.mode,'over');assert.equal(clock(s),'00:01');
+});
+test('12 hives give a life, up to five, never victory',()=>{
+  const s=field();s.elapsed=1;
+  for(let i=1;i<=36;i++){
+    drop(s,195,445,'hive').departed=true;s.elapsed+=1;collect(s);
+    if(i===12)assert.equal(s.lives,4);
+  }
+  assert.equal(s.lives,5);assert.equal(s.mode,'play');assert.equal(s.boss,null);
+});
+test('boss drops a delayed chest without ending play and cannot be hit twice by lingering',()=>{
+  const s=field();s.patches=[];s.elapsed=90;step(s,idle,dt);
+  assert.equal(s.boss.hp,4);
+  for(let i=0;i<4;i++){
     s.ball={x:s.boss.x,y:s.boss.y,vx:0,vy:0};step(s,idle,dt);
-    assert.equal(s.boss.hp,2-i);
-    if(i===2)break;
+    if(i===3)break;
     s.attackCooldown=s.boss.flash=0;step(s,idle,dt);
-    assert.equal(s.boss.hp,2-i);
-    s.ball.y=445;step(s,idle,dt);
+    assert.equal(s.boss.hp,3-i);s.ball.y=445;step(s,idle,dt);
   }
-  assert.equal(s.mode,'win');
+  assert.equal(s.bossKills,1);assert.equal(s.mode,'play');assert.equal(s.boss,null);
+  const box=s.items.find(i=>i.type==='chest');
+  assert.ok(box&&!available(s,box));assert.equal(s.inventory.blade,1);
+  s.ball.y=445;s.elapsed+=1;collect(s);
+  Object.assign(s.ball,{x:box.x,y:box.y});collect(s);
+  assert.equal(s.inventory.blade,2);
+  s.elapsed=210;step(s,idle,dt);assert.equal(s.boss.hp,5);
 });
-test('playable routes from launch to the boss, using normal controls and item choices',()=>{
-  let wins=0;
-  for(let seed=0;seed<6;seed++){
-    const s=newState(seed);
-    for(let i=0;i<240*100&&s.mode!=='win'&&s.mode!=='over';i++){
-      if(s.mode==='ready'){s.charge=.5;launch(s);}
-      if(s.mode==='pick')pick(s,0);
-      const b=s.ball,active=b.y>480&&b.vy>0;
-      step(s,{left:active&&b.x<197,right:active&&b.x>=197},dt);
-      s.events.length=0;
-      assert.ok(Number.isFinite(b.x)&&Number.isFinite(b.y));
-      assert.ok(Math.hypot(b.vx,b.vy)<=MAX_SPEED+1e-6);
-    }
-    if(s.mode==='win')wins++;
+test('starting blade occupies a slot, duplicates strengthen without adding slots',()=>{
+  const s=field();assert.deepEqual(owned(s).map(t=>t.id),['blade']);
+  s.xp=nextXP(1);step(s,idle,dt);
+  assert.ok(pick(s,s.choices.indexOf('blade')));
+  assert.equal(s.inventory.blade,2);assert.equal(owned(s).length,1);
+  // Forced choices cannot sneak into a full inventory.
+  for(const kind of ['weapon','amulet']){
+    const gear=TOOLS.filter(t=>t.kind===kind);
+    assert.ok(gear.length>SLOTS);
+    for(const t of gear.slice(0,SLOTS))s.inventory[t.id]=1;
+    assert.equal(owned(s,kind).length,6);
+    s.mode='pick';s.choices=[gear[SLOTS].id];assert.ok(!pick(s,0));s.mode='play';
+    assert.ok(eligible(s).filter(t=>t.kind===kind).every(t=>s.inventory[t.id]));
   }
-  assert.ok(wins>=1);
+});
+test('one remaining upgrade cannot waste a reroll, completed sets grant automatic rewards',()=>{
+  const s=field();
+  for(const kind of ['weapon','amulet']){
+    for(const t of TOOLS.filter(t=>t.kind===kind).slice(0,SLOTS))s.inventory[t.id]=t.max;
+  }
+  s.inventory.blade--;s.coins=5;s.xp=nextXP(1);step(s,idle,dt);
+  assert.deepEqual(s.choices,['blade']);assert.ok(!reroll(s));assert.equal(s.coins,5);
+  pick(s,0);s.hp=1;s.xp=nextXP(2);step(s,idle,dt);
+  assert.equal(s.mode,'play');assert.equal(s.hp,2);assert.equal(s.coins,15);
+});
+test('evolution requires its pair and a chest, retains both slots and cannot repeat',()=>{
+  for(const t of TOOLS.filter(t=>t.kind==='weapon')){
+    const s=field();s.inventory[t.id]=t.max;
+    assert.equal(evolves(s).length,0);
+    s.inventory[t.pair]=1;
+    assert.equal(evolves(s).length,1);assert.ok(!s.evolved[t.id]);
+    const count=owned(s).length;
+    chest(s);assert.ok(s.evolved[t.id]);assert.equal(s.inventory[t.pair],1);
+    assert.equal(owned(s).length,count);assert.equal(evolves(s).length,0);
+    chest(s);assert.equal(s.events.filter(e=>e.type==='evolve').length,1);
+  }
+});
+test('ice, pouch, cord and medicine affect pickups without altering position',()=>{
+  const s=field();Object.assign(s.inventory,{ice:3,heart:3,pouch:3,cord:2});
+  s.hp=1;
+  for(let i=0;i<4;i++){
+    const it=drop(s,220,445,'hive');it.departed=true;s.elapsed+=1;collect(s);
+  }
+  assert.equal(s.hp,2);assert.equal(s.ice,2.5);
+  assert.equal(s.xp,64);assert.equal(s.ball.x,195);
+});
+test('coins launch an attack while preserving fresh drops',()=>{
+  const s=newState(2);s.inventory.coinshot=1;
+  drop(s,391,527,'coin',3).departed=true;s.elapsed=1;collect(s);
+  assert.equal(s.coins,3);assert.equal(s.defeated,1);
+  assert.ok(s.items.some(it=>it.type==='coin'&&!available(s,it)));
+});
+test('tabi grants launch grace, and a held resting ball cannot win by idling',()=>{
+  const s=newState(6);s.inventory.tabi=3;launch(s);
+  assert.equal(s.saved,11);
+  s.launching=false;s.cradle=1.25;s.ball={x:160,y:490,vx:0,vy:0};
+  step(s,{left:true},dt);assert.equal(s.elapsed,0);
+  step(s,idle,dt);assert.ok(s.elapsed>0);
+});
+test('moon blades require a rising flipper hit, fireworks detonate on clearing',()=>{
+  const s=field();s.inventory.moon=2;s.inventory.fire=1;
+  s.ball={x:164,y:518,vx:0,vy:120};
+  for(let i=0;i<10;i++)step(s,{left:true},dt);
+  assert.equal(s.projectiles.filter(p=>p.id==='moon').length,2);
+  mow(s,s.patches[0],70);
+  assert.ok(s.events.some(e=>e.type==='blast'));
+});
+test('real 240 Hz run, every equipment slot, boss loot and countdown remain consistent',()=>{
+  const s=newState(1);let elapsed=0,opened=0;
+  for(let i=0;i<240*620&&s.mode!=='win'&&s.mode!=='over';i++){
+    if(s.mode==='ready'){s.charge=.45;launch(s);}
+    if(s.mode==='pick'){
+      assert.ok(pick(s,(s.level+1)%s.choices.length));
+      for(const kind of ['weapon','amulet'])assert.ok(owned(s,kind).length<=SLOTS);
+      for(const t of owned(s))assert.ok(s.inventory[t.id]<=t.max);
+    }
+    const b=s.ball,active=b.y>480&&b.vy>0;
+    step(s,{left:active&&b.x<197,right:active&&b.x>=197},dt);
+    if(s.events.some(e=>e.type==='treasure'))opened++;
+    s.events.length=0;
+    assert.ok(Number.isFinite(s.ball.x)&&Number.isFinite(s.ball.y));
+    assert.ok(Math.hypot(s.ball.vx,s.ball.vy)<=MAX_SPEED+1e-6);
+    assert.ok(s.elapsed>=elapsed&&s.elapsed<=600);elapsed=s.elapsed;
+  }
+  assert.equal(s.mode,'win');assert.equal(s.elapsed,600);
+  assert.ok(s.bossKills>0&&opened>0&&Object.keys(s.evolved).length>0);
 });

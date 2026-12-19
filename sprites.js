@@ -54,6 +54,53 @@ const profile=[
   '....knnnnkkyo...'
 ];
 const tools={
+  blade:[
+    '............kk','...........kWk','..........kWbk','.........kWbk.','........kWbk..',
+    '.......kWbk...','...k..kWbk....','..kykkWbk.....','...kyybk......','...kryyk......',
+    '..kRrkkyk.....','.kgrk..k......','kyrk..........','.kk...........'
+  ],
+  moon:[
+    '.....kkkk....','...kyWWkk....','..kyWyk......','.kyWyk.......','kyWyk........',
+    'kWyyk.....c..','kyygk....cWc.','kyyyk.....c..','.kyygk......k',
+    '.kgyyykk..kyk','..kgyyyyyygk.','...kkggggkk..','.....kkkk....'
+  ],
+  fire:[
+    '.......y.R..','.....R.y....','......yWyyR.','.....k.R....','....kyk..y..',
+    '...kkkkkk...','..kRRrrrRk..','.kRWWrrrrrk.','.kRWrrygrrk.','.krrgyWygok.',
+    '.krrogygrok.','..kroooook..','...kkkkkk...'
+  ],
+  ice:[
+    '.....kk......','....kWck.....','...kWccbk....','..kWcccbbk...',
+    '.kWccWcbBbk..','kcWWWWccBBbk.','.kWbccccBbk..','..kcbccBbk...',
+    '...kcbcBk....','....kcbk.....','.....kbk.....','......k......'
+  ],
+  coinshot:[
+    '........kkkkk..','.......kWyyygk.','..y...kWyygyggk','..yyy.kyykkkygk',
+    '......kyyklkygk','yyyy..kyykkkyok','......kgyyyyyok','..yyy..kggggok.',
+    '........kkkkk..'
+  ],
+  stone:[
+    '...........c..','..........cWc.','.....kkkk..c..','....kWbbbk....','...kWbbbnnk...',
+    '..kWbbbnnnk...','.kWbbbnnnk....','kbbbbnnnk.....','knnnnnnk......','.knnnnk.......','..kkkk........'
+  ],
+  tabi:[
+    '...kkkkkk....','..kbWWWbk....','..knbbbnk....','..kkyygkk....','..kbbWbkk....',
+    '.kbbWWbbk....','.knbbWWbkkkk.','.kknbbbbbWWbk','.kgyyyyyyyygk','..kkkkkkkkkk.'
+  ],
+  cord:[
+    '..kk....kk...','.kRRk..kRRk..','kRkkRkkRkkRk.','kRkkRRRRkkRk.','.kRRkyykRRk..',
+    '..kkkyykkk...','...kRkkRk....','..kRk..kRk...','.kyyk..kyyk..','.kRRk..kRRk..','.krrk..krrk..'
+  ],
+  pouch:[
+    '...kk.kk....','..kRRkRrk...','...krrrk....','..kyyyygyk..','..kRrrrrk...',
+    '.kRrryrrrk..','kRrryyyrrrk.','kRryyWyyrrk.','krrryyyrrrk.','ktrrryrrrtk.',
+    '.kttrrrttk..','..kkkkkkk...'
+  ],
+  chest:[
+    '..kkkkkkkkkkk..','.kyyyyyyyyyyyk.','kykrRrrRrrRrkyk','kykrrrkkkrrrkyk',
+    'kyyyyyWWWyyyyyk','kttttkykykttttk','kyyyykgggkyyyyk','kykrrrkkkrrrkyk',
+    'kyktttttttttkyk','kyyyyyyyyyyyyyk','.kkkkkkkkkkkkk.'
+  ],
   star:[
     '.......kk.......','.......kWk......','......kWbbk.....','......kWbnk.....',
     '..kkkkkWbnk.....','..kWcbbbnnkkkk..','...kccnkknyyWk..','....knkgyknbk...',

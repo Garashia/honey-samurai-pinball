@@ -22,7 +22,7 @@ body{
 canvas{display:block;image-rendering:pixelated}
 #scenery{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
 .machine{
-  width:min(100%,580px,max(355px,calc((100dvh - 221px) * .75 + 14px)));
+  width:min(100%,580px,max(355px,calc((100dvh - 256px) * .75 + 14px)));
   height:100%;min-height:0;max-height:1050px;
   display:flex;flex-direction:column;gap:5px;
   position:relative;background:#101724f5;border-inline:3px solid #493448;
@@ -30,7 +30,7 @@ canvas{display:block;image-rendering:pixelated}
   box-shadow:inset 1px 0 #aa7754,inset -1px 0 #aa7754,0 12px 50px #070b18cc;
 }
 header,.title,.options,.withIcon,.xp,.actions,#strip,#belt,footer{display:flex;align-items:center}
-header,.counts,.xp,#strip,.controls,footer{flex-shrink:0}
+header,.counts,.xp,#strip,.controls,footer,.stats,#belt{flex-shrink:0}
 header,footer,#strip{justify-content:space-between}
 header{padding:0 2px 1px;gap:6px}
 .title{gap:8px}
@@ -71,9 +71,23 @@ button:active:not(:disabled),button.active:not(:disabled){transform:translateY(2
 #game{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;touch-action:none}
 #strip{height:24px;gap:6px;padding:0 3px;color:var(--gold);font-size:12px}
 #notice{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-#belt{gap:4px;font:bold 12px monospace;color:var(--paper)}
-#belt span{display:flex;align-items:center}
-#belt canvas{width:22px;height:22px}
+#wave{flex-shrink:0;color:#a4e3d3;font-weight:700}
+.clock{text-align:center;white-space:nowrap}
+.clock small{display:block;color:#b7c9d9;font-size:10px;letter-spacing:1px}
+.clock strong{display:block;color:#ffda7d;font:900 22px/1.05 ui-monospace,monospace}
+#timer.last{color:#ff867b}
+#belt{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:1px}
+#belt>div{display:grid;align-items:center;grid-template-columns:auto repeat(6,minmax(0,1fr));gap:3px;min-width:0}
+#belt b{font-size:11px;color:var(--gold);white-space:nowrap;padding:0 3px}
+#belt>div+div b{color:var(--teal)}
+#belt span{position:relative;display:grid;place-items:center;height:29px;background:#212d42;box-shadow:inset 0 0 0 1px #4f5366}
+#belt span:empty{background:#111b2b;box-shadow:inset 0 0 0 1px #2a384c}
+#belt span:empty:after{content:"";width:4px;height:4px;background:#29364a}
+#belt span.max{box-shadow:inset 0 0 0 1px #4db298}
+#belt span.evolved{box-shadow:inset 0 0 0 1px #ffba4a;background:#513644}
+#belt canvas{width:min(25px,100%);height:auto;margin-right:2px}
+#belt i{font:900 11px/1 monospace;position:absolute;bottom:0;right:0;color:#fff;min-width:9px;text-align:center;background:#08121ed9}
+#belt .evolved i{color:var(--gold)}
 .controls{display:grid;grid-template-columns:1fr .86fr 1fr;gap:7px;touch-action:none}
 .controls button{
   position:relative;display:flex;gap:12px;justify-content:center;align-items:center;
@@ -102,15 +116,49 @@ h2{margin:0;color:var(--gold);font-size:23px;font-weight:900;letter-spacing:1px}
 .actions button{flex:1;min-height:44px;font-size:13px}
 .primary{background:#a94b2c;color:#fff2d5;border-color:#f9b469}
 #details{font-size:12px;line-height:1.7;text-align:left;white-space:pre-line;margin:8px 0 12px;color:#d2dce1}
-#choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+#choices{display:grid;grid-template-columns:repeat(var(--count,3),minmax(0,1fr));gap:6px;margin-bottom:12px}
 #choices button{min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 6px 10px;background:#24334a;border:1px solid #b79a6a}
 #choices canvas{width:50px;height:50px}
 #choices b{font-size:14px;color:var(--gold)}
 #choices small{font-size:11px;color:var(--teal)}
 #choices span{font-size:12px;font-weight:500;line-height:1.5;text-align:left}
-#choices.locked{pointer-events:none}
+#choices em{font-size:11px;font-style:normal;letter-spacing:.3px;color:#ffd483}
+#choices em.amulet{color:#94e6d2}
+#choices .paired,#choices .unpaired{display:block;margin-top:auto;width:100%;border-top:1px solid #46566f;padding-top:4px;white-space:nowrap}
+#choices .paired{color:#ffd483}
+#choices .unpaired{color:#c0cfdd}
+#choices span{padding-bottom:5px}
+#choices canvas{width:42px;height:42px}
+#details{font-size:13px;line-height:1.65}
+#details:not([hidden])+.actions{position:sticky;bottom:0;background:#17253a;padding:4px 0}
+@media(max-width:500px){
+  #belt{gap:5px}#belt>div{gap:2px;grid-template-columns:26px repeat(6,minmax(0,1fr))}
+  #belt b{font-size:10px;white-space:normal;padding:0;text-align:center;line-height:1.1}
+  #belt span{height:24px}#belt i{font-size:9px;min-width:7px}
+  #choices .paired,#choices .unpaired{font-size:10px}
+  .clock strong{font-size:18px}.clock small{font-size:9px}
+  .controls.selecting button{font-size:12px}
+  .controls.selecting canvas{width:24px;height:24px}
+}
+@media(max-width:420px){
+  .title{gap:4px}.title canvas{width:31px;height:31px}
+  .title small{font-size:9px;letter-spacing:0}
+  .options{gap:3px}.options button{min-width:35px;min-height:36px;padding:0 6px}
+  .options #sound{min-width:46px;padding:0 4px;font-size:11px}
+  #choices em{font-size:10px}
+  #choices canvas{width:34px;height:34px}
+  #choices small{font-size:10px}
+}
+@media(max-width:350px){
+  .title canvas{display:none}h1{letter-spacing:1px}
+  .controls.selecting button{flex-direction:column;gap:0}
+  .controls.selecting canvas{width:21px;height:21px}
+  #choices b{font-size:12px}#choices span{font-size:11px}
+  .panel p{margin:2px 0 4px;font-size:11px}
+  h2{font-size:18px}
+}
 @media(max-width:600px){
-  .machine{padding-inline:2px;border:0;box-shadow:none;outline:none;background:#101724aa;width:100%;max-height:calc(138vw + 226px)}
+  .machine{padding-inline:2px;border:0;box-shadow:none;outline:none;background:#101724aa;width:100%;max-height:calc(138vw + 258px)}
   .stats{padding-inline:6px}
   .counts strong{font-size:16px}.counts canvas{width:23px;height:23px}
   #lives{font-size:14px}
@@ -138,12 +186,21 @@ h2{margin:0;color:var(--gold);font-size:23px;font-weight:900;letter-spacing:1px}
   .counts canvas{display:none}.counts strong{font-size:14px}#lives{font-size:11px}
   .xp{display:grid;grid-template-columns:1fr auto;gap:5px}.track{grid-area:2/1/3/3}
   .controls{grid-area:1/3/4/4;display:flex;flex-direction:column;justify-content:center;gap:8px}
+  #belt{grid-area:4/3;grid-template-columns:1fr;gap:2px}
+  #belt>div{grid-template-columns:25px repeat(6,minmax(0,1fr));gap:1px}
+  #belt b{white-space:normal;font-size:9px;padding:0;text-align:center}
+  #belt i{font-size:9px}
+  #belt span{height:21px}#belt canvas{width:min(19px,100%)}
+  .clock small{display:none}.clock strong{font-size:17px}
   #strip{grid-area:3/1;height:auto;flex-wrap:wrap}#notice{white-space:normal}
-  footer{grid-area:4/1;flex-wrap:wrap}#belt{flex-wrap:wrap}
+  footer{grid-area:4/1;flex-wrap:wrap}
   #choices{grid-template-columns:1fr;gap:4px;margin:4px auto}
   #choices button{display:grid;grid-template-columns:32px 1fr auto;gap:2px;padding:3px}
+  #choices em{display:none}
+  #choices b{grid-area:1/2;font-size:11px}#choices small{grid-area:1/3;font-size:10px}
+  #choices .paired,#choices .unpaired{display:none}
   #choices canvas{grid-area:1/1/3/2;width:32px;height:32px}
-  #choices span{grid-area:2/2/3/4;font-size:10px}
+  #choices span{grid-area:2/2/3/4;font-size:10px;padding:0}
   h2{font-size:16px}.panel p{margin:2px 0;font-size:11px}.actions button{min-height:32px}
 }
 @media (prefers-reduced-motion: reduce){#progress{transition:none}}

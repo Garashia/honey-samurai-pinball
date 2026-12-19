@@ -1,4 +1,4 @@
-import {rng,W,H,walls} from './field.js?v=4';
+import {rng,W,H,walls} from './field.js?v=5';
 
 export function layer(width,height) {
   const canvas=document.createElement('canvas');
