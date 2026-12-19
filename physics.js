@@ -1,13 +1,13 @@
-import {H,R,dist,rng,generateMap,readyBall,move,resetBall,isOpen} from './field.js?v=6';
-import {fieldState,updateField,slashPath,leftOf,PICKUP_DELAY} from './field-items.js?v=6';
-export * from './field-items.js?v=6';
-import {equipment,checkLevel,chest} from './equipment.js?v=6';
-export * from './field.js?v=6';
-export * from './equipment.js?v=6';
+import {H,R,dist,rng,generateMap,readyBall,move,resetBall,isOpen} from './field.js?v=7';
+import {fieldState,updateField,slashPath,leftOf,PICKUP_DELAY} from './field-items.js?v=7';
+export * from './field-items.js?v=7';
+import {equipment,checkLevel,chest} from './equipment.js?v=7';
+export * from './field.js?v=7';
+export * from './equipment.js?v=7';
 
 export const RUN_SECONDS=600, EXIT_RADIUS=29;
 export const BOSS_TIMES=[90,210,330,450,540];
-const BURST_RADIUS=43;
+const BURST_RADIUS=43, PACK_SIZE=5;
 const point=p=>({x:p.x,y:p.y});
 const at=(s,type,p,extra={})=>s.events.push({type,...point(p),...extra});
 export const reach=s=>leftOf(s,'fury')?64:s.evolved.blade?42:24+3*s.inventory.blade;
@@ -44,13 +44,24 @@ function use(s,id,delay,p){
   at(s,'used',p,{id});return true;
 }
 export function drop(s,x,y,type,amount=1,patch=null){
-  // Coins dropped repeatedly on the same patrol route stay in one stack.
-  if(type==='coin'&&patch===null){
-    const stack=s.items.find(it=>it.type==='coin'&&it.patch===null&&Math.hypot(it.x-x,it.y-y)<35);
-    if(stack){amount+=stack.amount;s.items.splice(s.items.indexOf(stack),1);}
-  }
   const it={x,y,type,amount,patch,born:s.elapsed,readyAt:s.elapsed+PICKUP_DELAY,departed:false};
-  s.items.push(it);at(s,'reveal',it,{kind:type});return it;
+  s.items.push(it);at(s,'reveal',it,{kind:type,amount});return it;
+}
+// One physical pickup per kill. Look just outside overlapping loot or a drum.
+function dropHivePack(s,origin){
+  let best=null,clearance=-1;
+  for(const radius of [0,32,48,66,88]){
+    for(let i=0;i<(radius?12:1);i++){
+      const angle=i*Math.PI/6;
+      const p={x:Math.round(origin.x+radius*Math.cos(angle)),y:Math.round(origin.y+radius*Math.sin(angle))};
+      if(!isOpen(p,13,s.bumpers))continue;
+      const gap=s.items.reduce((d,it)=>Math.min(d,dist(p,it)),s.field.orb?dist(p,s.field.orb):Infinity);
+      if(gap>=30)return drop(s,p.x,p.y,'hive',PACK_SIZE);
+      if(gap>clearance){best=p;clearance=gap;}
+    }
+  }
+  const p=best??origin;
+  return drop(s,p.x,p.y,'hive',PACK_SIZE);
 }
 export const available=(s,it)=>it.departed&&s.elapsed>=it.readyAt;
 function refresh(s,drum){
@@ -80,24 +91,28 @@ function waves(s){
   }
 }
 function harvest(s,it,silent){
-  const amount=it.bonus?2:10+2*s.inventory.pouch;
-  if(it.bonus)s.field.feastTotal++;
-  s.honey++;s.score+=it.bonus?1000:500;s.xp+=amount;
+  const count=it.amount,amount=count*(it.bonus?2:10+2*s.inventory.pouch);
+  if(it.bonus)s.field.feastTotal+=count;
+  // Process each hive for milestone rewards, but emit only one pickup effect.
+  for(let n=0;n<count;n++){
+    s.honey++;
+    if(s.inventory.heart&&++s.herbs>=7-s.inventory.heart){
+      s.herbs=0;s.hp=Math.min(3,s.hp+1);
+    }
+    if(s.honey%12===0&&s.lives<5){s.lives++;s.events.push({type:'life'});}
+  }
+  s.score+=count*(it.bonus?1000:500);s.xp+=amount;
   const p=s.patches[it.patch];
   if(p){p.taken=true;p.lastHarvest=s.honey;}
-  if(!silent)at(s,'hive',it,{amount,bonus:!!it.bonus});
-  if(s.inventory.heart&&++s.herbs>=7-s.inventory.heart){
-    s.herbs=0;s.hp=Math.min(3,s.hp+1);
-  }
-  // Keep the drain meaningful while supporting a full ten-minute run.
-  if(s.honey%12===0&&s.lives<5){s.lives++;s.events.push({type:'life'});}
+  if(!silent)at(s,'hive',it,{amount,count,bonus:!!it.bonus});
+  if(count>1)s.field.showUntil=Math.max(s.field.showUntil,s.elapsed+.45);
 }
 export function collect(s,ring=false,magnet=false){
   ring=!magnet&&ring&&s.inventory.bell>0&&!s.cool.bell;
   const range=20+5*s.inventory.cord;
   let rang=false,freeze=false,throwGold=false;
   const keep=[],loot=[];
-  const beforeXP=s.xp;
+  const beforeXP=s.xp,beforeHoney=s.honey;
   for(const it of s.items){
     const d=dist(s.ball,it);
     if(d>Math.max(EXIT_RADIUS,range+5))it.departed=true;
@@ -119,7 +134,7 @@ export function collect(s,ring=false,magnet=false){
     s.coins+=10;s.score+=250;
   }
   if(magnet||loot.length){
-    at(s,'gather',s.ball,{loot,xp:s.xp-beforeXP,magnet});
+    at(s,'gather',s.ball,{loot,xp:s.xp-beforeXP,hives:s.honey-beforeHoney,magnet});
     if(loot.length)s.field.showUntil=s.elapsed+.65;
   }
   if(rang)use(s,'bell',24-5*s.inventory.bell,s.ball);
@@ -143,12 +158,12 @@ function hurtEnemy(s,e,power=1,instant=false){
     if(!e.hp){
       s.boss=null;s.bossKills++;s.score+=2500;s.xp+=15;
       const where=isOpen(e,10,s.bumpers)?e:s.patches[2];
-      drop(s,where.x,where.y,'chest');at(s,'bossDown',e);
+      drop(s,where.x,where.y,'chest');dropHivePack(s,where);at(s,'bossDown',e);
     }
   }else if(!e.hp){
     e.alive=false;s.defeated++;s.score+=150;s.xp+=3;
-    at(s,'defeat',e,{radius:BURST_RADIUS});drop(s,e.x,e.y,'coin',2);
-    mow(s,e,BURST_RADIUS);
+    at(s,'defeat',e,{radius:BURST_RADIUS});
+    mow(s,e,BURST_RADIUS);dropHivePack(s,e);
   }else{
     e.flash=.25;e.latch=true;at(s,'hit',e);
   }

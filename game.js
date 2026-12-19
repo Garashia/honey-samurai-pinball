@@ -1,7 +1,7 @@
-import {POWERS,leftOf,SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=6';
-import {makeRenderer,icon} from './render.js?v=6';
-import {scenery} from './art.js?v=6';
-import {playSound,toggleSound} from './sound.js?v=6';
+import {POWERS,leftOf,SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=7';
+import {makeRenderer,icon} from './render.js?v=7';
+import {scenery} from './art.js?v=7';
+import {playSound,toggleSound} from './sound.js?v=7';
 
 const $=id=>document.getElementById(id);
 const renderer=makeRenderer($('game'));
@@ -167,10 +167,10 @@ function pause(){
   if(dialog)return;
   panelState('pause','一時停止　残り '+clock(s),'10分間生き残ると勝利。大蜂の討伐は任意。','再開','新しい地図');
   const lines=[
-    '草を半分刈ると巣、8割で小判と2 XP。蜂を斬ると周りの草も刈れて3 XP。',
+    '草を半分刈ると巣、8割で小判と2 XP。蜂を倒すと周囲の草も刈れて3 XP、蜂の巣×5パックが出現。',
     '宝は一度離れ、光ったら回収。巣は1個 '+(10+2*s.inventory.pouch)+' XP。12個ごとに残機＋1（上限5）。',
     '武器とお守りは各6枠。同じ装備を選ぶと強化。小判5枚で候補の入れ替えは1回まで。',
-    '大蜂の宝箱で、Lv.4の武器と対応するお守りがそろえば進化。なければ手持ちを強化。',
+    '大蜂は巣×5と宝箱を落とす。宝箱は、Lv.4の武器と対応するお守りがそろえば進化。なければ手持ちを強化。',
     '【盤面のアイテム】触れると自動で発動。装備枠は使いません。',
     ...Object.values(POWERS).map(t=>t.name+'（'+(t.seconds?t.seconds+'秒':'即時')+'）'+t.hint),
     '黄金の巣は1個1,000点・2 XP。蜜祭りが終わると消えます。',
@@ -265,13 +265,19 @@ function pumpEvents(){
       case 'feastEnd':show('蜜祭り終了　黄金の巣 '+e.total+' 個',2,2);break;
       case 'flashStrike':show('雷光一閃！ '+e.count+' 匹撃破',1.9,3);break;
       case 'gather':
-        show(e.loot.length?(e.magnet?'大磁石':'招き鈴')+'！ '+e.loot.length+' 個を回収':'大磁石！ 小判＋10',1.65,2);
+        show(e.loot.length?(e.magnet?'大磁石':'招き鈴')+'！ '+(e.hives?'蜂の巣 ＋'+e.hives:e.loot.length+' 個を回収'):'大磁石！ 小判＋10',1.65,2);
         break;
       case 'launch':show('いざ出陣！',.9);break;
-      case 'reveal':if(e.kind==='hive')show('巣が出た！ 離れてから拾おう');break;
+      case 'reveal':
+        if(e.kind==='hive'&&e.amount>1)show('蜂の巣 ×5！ 光ったら回収',1.4,1);
+        else if(e.kind==='hive')show('巣が出た！ 離れてから拾おう');
+        break;
       case 'clear':show('八割刈り！ 小判が出た');break;
       case 'coin':show('小判 ＋'+e.amount);break;
-      case 'hive':if(!e.bonus)show('蜂の巣 ＋'+e.amount+' XP');break;
+      case 'hive':
+        if(e.count>1)show('蜂の巣 ×'+e.count+'　＋'+e.amount+' XP',1.5,2);
+        else if(!e.bonus)show('蜂の巣 ＋'+e.amount+' XP');
+        break;
       case 'level':drawChoices();break;
       case 'pickup':show(toolById(e.id).name+' Lv.'+e.level+' 獲得！',1.8,2);break;
       case 'evolve':show('進化！ '+nameOf(s,e.id),3,3);break;
@@ -284,7 +290,7 @@ function pumpEvents(){
       case 'save':case 'unstuck':show('残機そのまま。もう一度発射！');break;
       case 'drain':show('残機 −1　バネで再出陣');break;
       case 'boss':show('大蜂出現！ 倒すと宝箱',2.5,2);break;
-      case 'bossDown':show('大蜂を倒した！ 宝箱を拾おう',2.5,2);break;
+      case 'bossDown':show('大蜂撃破！ 宝箱と蜂の巣 ×5',2.5,2);break;
       case 'win':case 'over':
         panelState(e.type,e.type==='win'?'10分生存！　勝利':'ゲームオーバー',
           '残り '+clock(s)+'　大蜂 '+s.bossKills+' 匹\n得点 '+s.score+'　蜂の巣 '+s.honey+' 個\n草 '+s.cutCount+' 株　最高 '+s.bestCut+' 連斬\n蜂 '+s.defeated+' 匹　Lv. '+s.level+'\n盤面アイテム '+s.field.picked+' 個　蜜祭り最高 '+Math.max(s.field.bestFeast,s.field.feastTotal)+' 巣','もう一度');

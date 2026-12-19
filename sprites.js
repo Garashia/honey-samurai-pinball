@@ -210,6 +210,14 @@ export function createAtlas(){
     '.kgggooooggk.','kWyyyyyygyygk','kgggookkkoogk','kWyyygkkkyygk',
     '.kggooggoook.','..kyyyyyygk..','...kgggggk...','....kkkkk....'
   ]);
+  add('hivePack',[
+    '.......kkk.......','....kkkRRRkkk....','...kRRkryrkRRk...',
+    '...krRrRyRrRrk...','..kkgggrRrgggkk..','.kWyyyyRrRyyyygk.',
+    'kWyggooryroogggyk','kyyyyyyRrRyyyyygk','kggggoorRrooogggk',
+    'kRrrrrryyyrrrrrRk','kRRRRRryWyrRRRRRk',
+    'kyyyyyyrRryyyyygk','.kgggggRrRgggggk.','..kyyyyrRryyyyk..',
+    '...kkggRrRggkk...','.....kkkkkkk.....'
+  ]);
   add('coin',[
     '...kkkkk...','..kyyyggk..','.kWyygyygk.','kWygkkkgygk','kyygkWkgygk',
     'kyygkWkgygk','kgygkkkgyok','.kgyyyyyok.','..kggggok..','...kkkkk...'

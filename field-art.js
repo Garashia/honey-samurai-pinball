@@ -1,5 +1,5 @@
-import {POWERS,leftOf} from './field-items.js?v=6';
-import {pen,layer} from './art.js?v=6';
+import {POWERS,leftOf} from './field-items.js?v=7';
+import {pen,layer} from './art.js?v=7';
 
 // All positions here are cosmetic. No effect can change a collision or input.
 export function fieldArt(c,atlas,label,reduced){
@@ -94,7 +94,7 @@ export function fieldArt(c,atlas,label,reduced){
       const u=t*t,dx=b.x-item.x,dy=b.y-item.y,bend=.22*sin(t*Math.PI)*(i%2?1:-1);
       const x=item.x+dx*u-dy*bend,y=item.y+dy*u+dx*bend;
       line(x-dx*.06*t,y-dy*.06*t,x,y,i%2?'#fc83bf':'#ffe699',2);
-      atlas.draw(c,item.kind,x,y,1.35-.56*t);
+      atlas.draw(c,item.kind==='hive'&&item.amount>1?'hivePack':item.kind,x,y,1.35-.56*t);
     }
     for(let i=0;i<9;i++){
       const a=i*tau/9+age*13,r=12+52*(1-age/.65);

@@ -1,5 +1,5 @@
 // Touch-only field pickups. They never enter the equipment pool or occupy a slot.
-import {dist,isOpen,rng} from './field.js?v=6';
+import {dist,isOpen,rng} from './field.js?v=7';
 
 export const PICKUP_DELAY=.85;
 export const POWERS={

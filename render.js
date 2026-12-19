@@ -1,7 +1,7 @@
-import {W,H,LEFT,RIGHT,flipEnd,available,rng,PICKUP_DELAY} from './physics.js?v=6';
-import {pen,layer,drum,grassTile,backdrop} from './art.js?v=6';
-import {fieldArt} from './field-art.js?v=6';
-import {createAtlas} from './sprites.js?v=6';
+import {W,H,LEFT,RIGHT,flipEnd,available,rng,PICKUP_DELAY} from './physics.js?v=7';
+import {pen,layer,drum,grassTile,backdrop} from './art.js?v=7';
+import {fieldArt} from './field-art.js?v=7';
+import {createAtlas} from './sprites.js?v=7';
 
 export const atlas=createAtlas();
 export function icon(canvas,id){
@@ -38,7 +38,7 @@ export function makeRenderer(canvas) {
     switch(e.type){
       case 'power':burst(e.x,e.y,['#fff6c0','#ffc632','#ff73ae'],21,1.5);break;
       case 'gather':
-        if(e.loot.length)pop(e,'×'+e.loot.length+'  +'+e.xp+' XP','#fff6b0');
+        if(e.loot.length)pop(e,'×'+(e.hives||e.loot.length)+'  +'+e.xp+' XP','#fff6b0');
         break;
       case 'grass':{
         dirty=true;
@@ -56,7 +56,9 @@ export function makeRenderer(canvas) {
         if(!reduced)swipes.push({...e,life:.145});
         break;
       case 'clear':pop(e,'+2 XP','#bdffc7');break;
-      case 'hive':pop(e,e.bonus?'+1000':'+'+e.amount+' XP',e.bonus?'#ffde61':'#a6ffe3');burst(e.x,e.y,['#f9ff9b','#f6c348'],e.bonus?5:10);break;
+      case 'hive':
+        pop(e,e.bonus?'+1000':(e.count>1?'×'+e.count+'  ':'')+'+'+e.amount+' XP',e.bonus?'#ffde61':'#a6ffe3');
+        burst(e.x,e.y,['#f9ff9b','#f6c348','#ff7350'],e.bonus?5:e.count>1?22:10);break;
       case 'coin':pop(e,'+'+e.amount);break;
       case 'treasure':pop(e,'宝箱','#fff2be');burst(e.x,e.y,['#fc5','#fff','#ff9156'],18);break;
       case 'hit':burst(e.x,e.y,['#f64','#ffc'],6);break;
@@ -138,10 +140,16 @@ export function makeRenderer(canvas) {
         spark(x+11,y-8-bob,'#fff9a6',2+Math.floor((s.time*5+x)%3));
         if(it.type!=='coin')spark(x-12,y+4-bob,'#ffe572',2);
       }else{
-        box(x-10,y+10,20,3,'#1b202b');box(x-9,y+11,Math.floor(18*Math.min(1,age/PICKUP_DELAY)),1,'#ffe889');
+        const barY=y+(it.type==='hive'&&it.amount>1?16:10);
+        box(x-10,barY,20,3,'#1b202b');box(x-9,barY+1,Math.floor(18*Math.min(1,age/PICKUP_DELAY)),1,'#ffe889');
       }
       c.globalAlpha=ready?1:.78;
-      atlas.draw(c,it.type,x,y-bob,it.type==='chest'?1.9:it.type==='hive'?1.75:1.45);
+      if(it.type==='hive'&&it.amount>1){
+        atlas.draw(c,'hivePack',x,y-bob-2,1.65);
+        box(x-3,y-bob+1,20,14,'#ffdc71');
+        box(x-2,y-bob+2,18,12,'#631c2a');
+        label('×'+it.amount,x+7,y-bob+12,'#fffbd0',12);
+      }else atlas.draw(c,it.type,x,y-bob,it.type==='chest'?1.9:it.type==='hive'?1.75:1.45);
       c.globalAlpha=1;
     }
     for(const e of s.enemies)if(e.alive){

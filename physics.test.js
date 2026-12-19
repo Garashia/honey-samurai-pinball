@@ -95,12 +95,14 @@ test('large rewards carry over multiple thresholds without losing picks',()=>{
   step(s,idle,dt);pick(s,0);assert.equal(s.mode,'pick');
   pick(s,1);assert.equal(s.mode,'play');assert.equal(s.level,3);assert.equal(s.xp,1);
 });
-test('cutting a bee strikes grass beyond the sword, awards XP and drops coins',()=>{
+test('cutting a bee strikes grass beyond the sword, awards XP and drops one five-hive pack',()=>{
   const s=newState(7),e=s.enemies[0];s.mode='play';
   s.ball={x:e.x-22,y:e.y,vx:0,vy:0};
   step(s,idle,dt);
   assert.equal(s.defeated,1);assert.ok(s.xp>=3);
-  assert.ok(s.items.some(it=>it.type==='coin'&&it.amount===2));
+  const packs=s.items.filter(it=>it.type==='hive'&&it.amount===5);
+  assert.equal(packs.length,1);assert.ok(!available(s,packs[0]));
+  assert.ok(!s.items.some(it=>it.type==='coin'&&it.amount===2));
   assert.ok(s.patches[e.home].tufts.some(t=>t.cut&&Math.hypot(t.x-s.ball.x,t.y-s.ball.y)>28));
 });
 test('fan and star scale by level and remain equipped',()=>{
@@ -160,6 +162,8 @@ test('boss drops a delayed chest without ending play and cannot be hit twice by 
   }
   assert.equal(s.bossKills,1);assert.equal(s.mode,'play');assert.equal(s.boss,null);
   const box=s.items.find(i=>i.type==='chest');
+  const pack=s.items.find(i=>i.type==='hive'&&i.amount===5);
+  assert.ok(pack&&Math.hypot(pack.x-box.x,pack.y-box.y)>=30);
   assert.ok(box&&!available(s,box));assert.equal(s.inventory.blade,1);
   s.ball.y=445;s.elapsed+=1;collect(s);
   Object.assign(s.ball,{x:box.x,y:box.y});collect(s);
@@ -216,7 +220,7 @@ test('coins launch an attack while preserving fresh drops',()=>{
   const s=newState(2);s.inventory.coinshot=1;
   drop(s,391,527,'coin',3).departed=true;s.elapsed=1;collect(s);
   assert.equal(s.coins,3);assert.equal(s.defeated,1);
-  assert.ok(s.items.some(it=>it.type==='coin'&&!available(s,it)));
+  assert.ok(s.items.some(it=>it.type==='hive'&&it.amount===5&&!available(s,it)));
 });
 test('tabi grants launch grace, and a held resting ball cannot win by idling',()=>{
   const s=newState(6);s.inventory.tabi=3;launch(s);
@@ -252,4 +256,30 @@ test('real 240 Hz run, every equipment slot, boss loot and countdown remain cons
   }
   assert.equal(s.mode,'win');assert.equal(s.elapsed,600);
   assert.ok(s.bossKills>0&&opened>0&&Object.keys(s.evolved).length>0);
+});
+test('five-hive pack requires leaving and waiting, credits all five at once and only once',()=>{
+  const s=field();s.honey=10;
+  const pack=drop(s,s.ball.x,s.ball.y,'hive',5);
+  collect(s);s.ball.x-=80;collect(s,false,true);
+  assert.equal(s.honey,10);assert.ok(!available(s,pack));
+  const before=s.score;
+  s.elapsed=1;s.ball.x=pack.x;collect(s);collect(s);
+  assert.equal(s.honey,15);assert.equal(s.lives,4);
+  assert.equal(s.xp,50);assert.equal(s.score-before,2500);
+  assert.equal(s.field.feastTotal,0);assert.equal(s.items.length,0);
+  const events=s.events.filter(e=>e.type==='hive');
+  assert.equal(events.length,1);assert.equal(events[0].count,5);
+});
+test('magnet and bell retrieve five-hive packs with pouch XP, medicine and milestone carry',()=>{
+  for(const ring of [true,false]){
+    const s=field();s.honey=11;s.lives=4;s.hp=1;s.herbs=3;
+    Object.assign(s.inventory,{heart:3,pouch:2,bell:1});
+    drop(s,65,65,'hive',5);drop(s,300,80,'hive',5);
+    s.elapsed=1;collect(s,ring,!ring);
+    assert.equal(s.honey,21);assert.equal(s.lives,5);
+    assert.equal(s.hp,3);assert.equal(s.herbs,1);
+    assert.equal(s.xp,140);assert.equal(s.score,5000);
+    assert.equal(s.events.find(e=>e.type==='gather').hives,10);
+    assert.equal(s.items.length,0);
+  }
 });

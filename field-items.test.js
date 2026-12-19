@@ -68,6 +68,9 @@ test('flash strikes all live bees and a flashing boss, leaving the ball trajecto
   step(s,{},dt);step(control,{},dt);
   const slash=s.events.find(e=>e.type==='flashStrike');
   assert.ok(slash.count>=3);assert.equal(slash.points.length,slash.count+1);
+  const packs=s.items.filter(it=>it.type==='hive'&&it.amount===5);
+  assert.equal(packs.length,slash.count);
+  assert.ok(packs.every(p=>!available(s,p)&&isOpen(p,13,s.bumpers)));
   assert.equal(s.defeated+1,slash.count);assert.equal(s.enemies.length,0);
   assert.equal(s.boss,null);assert.equal(s.bossKills,1);assert.notEqual(s.mode,'win');
   assert.equal(s.items.filter(it=>it.type==='chest').length,1);
