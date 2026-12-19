@@ -118,7 +118,7 @@ export function collect(s,ring=false,magnet=false){
     if(d>Math.max(EXIT_RADIUS,range+5))it.departed=true;
     if(!available(s,it)||(!magnet&&!ring&&d>range)){keep.push(it);continue;}
     if(ring&&d>range)rang=true;
-    if(magnet||ring)loot.push({x:it.x,y:it.y,kind:it.type,amount:it.amount});
+    if(magnet||ring)loot.push({x:it.x,y:it.y,kind:it.type,amount:it.amount,bonus:!!it.bonus});
     if(it.type==='hive'){harvest(s,it,magnet||ring);freeze=true;}
     else if(it.type==='chest'){
       s.score+=1000;at(s,'treasure',it);chest(s);

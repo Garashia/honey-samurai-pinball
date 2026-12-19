@@ -1,7 +1,7 @@
-import {POWERS,leftOf,SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=7';
-import {makeRenderer,icon} from './render.js?v=7';
+import {POWERS,leftOf,SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=8';
+import {makeRenderer,icon} from './render.js?v=8';
 import {scenery} from './art.js?v=7';
-import {playSound,toggleSound} from './sound.js?v=7';
+import {playSounds,toggleSound} from './sound.js?v=8';
 
 const $=id=>document.getElementById(id);
 const renderer=makeRenderer($('game'));
@@ -214,7 +214,7 @@ $('alternative').onclick=()=>{
 function down(k,id){
   if(dialog==='pick'){choose(slots.indexOf(k));return;}
   if(dialog)return;
-  if(!input[k]&&k!=='launch')playSound({type:'flipper'});
+  if(!input[k]&&k!=='launch')playSounds([{type:'flipper'}]);
   held[k].add(id);input[k]=true;$(k).classList.add('active');
 }
 function up(k,id,cancel=false){
@@ -253,8 +253,9 @@ window.addEventListener('blur',focusLost);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)focusLost();});
 
 function pumpEvents(){
+  playSounds(s.events);
   for(const e of s.events){
-    renderer.event(e,s.ball);playSound(e);
+    renderer.event(e,s.ball);
     switch(e.type){
       case 'orb':show(POWERS[e.id].name+' 出現！',1.6,2);break;
       case 'power':
