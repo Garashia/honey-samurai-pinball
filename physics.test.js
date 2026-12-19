@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {newState,launch,step,segment,hiveSpots,enemySpots} from './physics.js';
+const idle={left:false,right:false,launch:false};
+test('plunger charges and launches into playfield',()=>{const s=newState();for(let i=0;i<180;i++)step(s,{...idle,launch:true},1/240);assert.ok(s.charge>.5);launch(s);assert.ok(s.ball.vy<-900);let inField=false;for(let i=0;i<480;i++){step(s,idle,1/240);if(s.ball.x<260)inField=true;}assert.ok(inField);});
+test('automatic attack and hive collection',()=>{const s=newState();s.mode='play';s.ball={x:enemySpots[0][0],y:enemySpots[0][1],vx:0,vy:0};step(s,idle,1/240);assert.equal(s.enemies[0].alive,false);assert.ok(s.score>=200);s.ball={x:hiveSpots[0][0],y:hiveSpots[0][1],vx:0,vy:0};step(s,idle,1/240);assert.ok(s.hives[0].got);assert.ok(s.score>=700);});
+test('both independent flippers rise',()=>{const s=newState();for(let i=0;i<30;i++)step(s,{...idle,left:true,right:true},1/240);assert.ok(s.left<0&&s.right>Math.PI);});
+test('drain spends life unless saved',()=>{const s=newState();s.mode='play';s.ball.y=460;step(s,idle,1/240);assert.equal(s.lives,2);assert.equal(s.mode,'ready');s.mode='play';s.saved=1;s.ball.y=460;step(s,idle,1/240);assert.equal(s.lives,2)});
+test('fresh ball can pass between resting flippers',()=>{const s=newState();s.mode='play';s.ball={x:149,y:380,vx:0,vy:200};for(let i=0;i<150&&s.mode==='play';i++)step(s,idle,1/240);assert.equal(s.mode,'ready');assert.equal(s.lives,2)});
+test('collecting all hives wins',()=>{const s=newState();s.mode='play';s.hives.slice(1).forEach(h=>h.got=true);s.ball={x:hiveSpots[0][0],y:hiveSpots[0][1],vx:0,vy:0};step(s,idle,1/240);assert.equal(s.mode,'win')});
+test('wall resolves penetration and bounces',()=>{const b={x:5,y:20,vx:-100,vy:0};assert.ok(segment(b,0,0,0,40,0));assert.ok(b.x>=7&&b.vx>0)});
+test('long simulation stays finite',()=>{const s=newState();for(let i=0;i<24000;i++){if(s.mode==='ready')launch(s);step(s,{left:i%123<20,right:i%137<25,launch:false},1/240);assert.ok(Number.isFinite(s.ball.x)&&Number.isFinite(s.ball.y));}});
