@@ -1,5 +1,5 @@
-import {W,H,walls,LEFT,RIGHT,LAUNCH,flipEnd,newState,step,launch} from './physics.js';
-import {createAtlas,drawBatch} from './sprites.js';
+import {W,H,walls,LEFT,RIGHT,LAUNCH,flipEnd,newState,step,launch} from './physics.js?v=2';
+import {createAtlas,drawBatch} from './sprites.js?v=2';
 const $=id=>document.getElementById(id),canvas=$('game'),screen=canvas.getContext('2d'),atlas=createAtlas();let c=screen;screen.imageSmoothingEnabled=false;
 let s=newState(),paused=false,noticeTime=0,sound=false,ac,best=0;try{best=Number(localStorage.getItem('honey-samurai-best')||0)}catch{}
 const input={left:false,right:false,launch:false},held={left:new Set(),right:new Set(),launch:new Set()};
