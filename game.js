@@ -1,7 +1,7 @@
-import {SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=5';
-import {makeRenderer,icon} from './render.js?v=5';
-import {scenery} from './art.js?v=5';
-import {playSound,toggleSound} from './sound.js?v=5';
+import {POWERS,leftOf,SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=6';
+import {makeRenderer,icon} from './render.js?v=6';
+import {scenery} from './art.js?v=6';
+import {playSound,toggleSound} from './sound.js?v=6';
 
 const $=id=>document.getElementById(id);
 const renderer=makeRenderer($('game'));
@@ -86,7 +86,14 @@ function hud(){
   else if(s.time>=until){
     text('notice',s.mode==='ready'?'発射を長押しして離す':s.items.some(i=>i.type==='chest')?'光った宝箱を拾おう！':s.boss?'大蜂を倒すと宝箱！':'草を半分刈って、光った巣を回収');
   }
-  text('mission',s.boss?'大蜂を倒せば宝箱　生存で勝利':'10分生き残ろう！　巣12個で残機＋1');
+  const orb=s.field.orb,active=leftOf(s,'feast')?'feast':leftOf(s,'fury')?'fury':null;
+  const mission=orb?POWERS[orb.id].name+'　'+({
+    feast:'拾うと黄金の巣が出現！',magnet:'光った宝を一括回収！',
+    flash:'光の線で蜂を全滅！',fury:'8秒間、巨大な斬撃！'
+  })[orb.id]:active==='feast'?'黄金の巣　1個で1,000点！':active==='fury'?'鬼神の面　蜂の針を無効化！':
+    s.boss?'大蜂を倒せば宝箱　生存で勝利':'10分生き残ろう！　巣12個で残機＋1';
+  text('mission',mission);
+  $('mission').style.color=orb?POWERS[orb.id].color:active?POWERS[active].color:'';
 }
 function panelState(name,title,body,main,extra=''){
   clearInput();dialog=name;until=0;panel.hidden=false;
@@ -164,6 +171,9 @@ function pause(){
     '宝は一度離れ、光ったら回収。巣は1個 '+(10+2*s.inventory.pouch)+' XP。12個ごとに残機＋1（上限5）。',
     '武器とお守りは各6枠。同じ装備を選ぶと強化。小判5枚で候補の入れ替えは1回まで。',
     '大蜂の宝箱で、Lv.4の武器と対応するお守りがそろえば進化。なければ手持ちを強化。',
+    '【盤面のアイテム】触れると自動で発動。装備枠は使いません。',
+    ...Object.values(POWERS).map(t=>t.name+'（'+(t.seconds?t.seconds+'秒':'即時')+'）'+t.hint),
+    '黄金の巣は1個1,000点・2 XP。蜜祭りが終わると消えます。',
     '【現在の装備】'
   ];
   for(const t of owned(s)){
@@ -246,11 +256,22 @@ function pumpEvents(){
   for(const e of s.events){
     renderer.event(e,s.ball);playSound(e);
     switch(e.type){
+      case 'orb':show(POWERS[e.id].name+' 出現！',1.6,2);break;
+      case 'power':
+        if(e.id==='feast')show('蜜祭り！ 黄金の巣を集めよう',2,3);
+        if(e.id==='fury')show('鬼神の面！ 巨大斬撃と針無効',2,3);
+        break;
+      case 'shower':if(e.count&&s.field.feastTotal)show('黄金の巣を補充！',1.5,2);break;
+      case 'feastEnd':show('蜜祭り終了　黄金の巣 '+e.total+' 個',2,2);break;
+      case 'flashStrike':show('雷光一閃！ '+e.count+' 匹撃破',1.9,3);break;
+      case 'gather':
+        show(e.loot.length?(e.magnet?'大磁石':'招き鈴')+'！ '+e.loot.length+' 個を回収':'大磁石！ 小判＋10',1.65,2);
+        break;
       case 'launch':show('いざ出陣！',.9);break;
       case 'reveal':if(e.kind==='hive')show('巣が出た！ 離れてから拾おう');break;
       case 'clear':show('八割刈り！ 小判が出た');break;
       case 'coin':show('小判 ＋'+e.amount);break;
-      case 'hive':show('蜂の巣 ＋'+e.amount+' XP');break;
+      case 'hive':if(!e.bonus)show('蜂の巣 ＋'+e.amount+' XP');break;
       case 'level':drawChoices();break;
       case 'pickup':show(toolById(e.id).name+' Lv.'+e.level+' 獲得！',1.8,2);break;
       case 'evolve':show('進化！ '+nameOf(s,e.id),3,3);break;
@@ -266,7 +287,7 @@ function pumpEvents(){
       case 'bossDown':show('大蜂を倒した！ 宝箱を拾おう',2.5,2);break;
       case 'win':case 'over':
         panelState(e.type,e.type==='win'?'10分生存！　勝利':'ゲームオーバー',
-          '残り '+clock(s)+'　大蜂 '+s.bossKills+' 匹\n得点 '+s.score+'　蜂の巣 '+s.honey+' 個\n草 '+s.cutCount+' 株　最高 '+s.bestCut+' 連斬\n蜂 '+s.defeated+' 匹　Lv. '+s.level,'もう一度');
+          '残り '+clock(s)+'　大蜂 '+s.bossKills+' 匹\n得点 '+s.score+'　蜂の巣 '+s.honey+' 個\n草 '+s.cutCount+' 株　最高 '+s.bestCut+' 連斬\n蜂 '+s.defeated+' 匹　Lv. '+s.level+'\n盤面アイテム '+s.field.picked+' 個　蜜祭り最高 '+Math.max(s.field.bestFeast,s.field.feastTotal)+' 巣','もう一度');
         break;
     }
   }

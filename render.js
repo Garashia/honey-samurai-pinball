@@ -1,6 +1,7 @@
-import {W,H,LEFT,RIGHT,flipEnd,available,rng,PICKUP_DELAY} from './physics.js?v=5';
-import {pen,layer,drum,grassTile,backdrop} from './art.js?v=5';
-import {createAtlas} from './sprites.js?v=5';
+import {W,H,LEFT,RIGHT,flipEnd,available,rng,PICKUP_DELAY} from './physics.js?v=6';
+import {pen,layer,drum,grassTile,backdrop} from './art.js?v=6';
+import {fieldArt} from './field-art.js?v=6';
+import {createAtlas} from './sprites.js?v=6';
 
 export const atlas=createAtlas();
 export function icon(canvas,id){
@@ -17,6 +18,7 @@ export function makeRenderer(canvas) {
   const drums={}; for(const r of [15,20])drums[r]=[drum(r,false),drum(r,true)];
   let prev,base,straw=layer(W,H),dirty=true,ghosts=[],particles=[],pops=[],swipes=[],bolts=[];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fx=fieldArt(c,atlas,label,reduced);
   const lowMotion=reduced ? .3 : 1;
   const ink=['#f7e572','#acd74b','#63cb54','#ddff93','#55c893'];
   function burst(x,y,palette,count,speed=1,dx=0){
@@ -32,7 +34,12 @@ export function makeRenderer(canvas) {
     if(pops.length>5)pops.shift();
   }
   function event(e,b) {
+    fx.event(e);
     switch(e.type){
+      case 'power':burst(e.x,e.y,['#fff6c0','#ffc632','#ff73ae'],21,1.5);break;
+      case 'gather':
+        if(e.loot.length)pop(e,'×'+e.loot.length+'  +'+e.xp+' XP','#fff6b0');
+        break;
       case 'grass':{
         dirty=true;
         const stride=Math.max(1,Math.ceil(e.blades.length/12));
@@ -49,7 +56,7 @@ export function makeRenderer(canvas) {
         if(!reduced)swipes.push({...e,life:.145});
         break;
       case 'clear':pop(e,'+2 XP','#bdffc7');break;
-      case 'hive':pop(e,'+'+e.amount+' XP','#a6ffe3');burst(e.x,e.y,['#f9ff9b','#f6c348'],10);break;
+      case 'hive':pop(e,e.bonus?'+1000':'+'+e.amount+' XP',e.bonus?'#ffde61':'#a6ffe3');burst(e.x,e.y,['#f9ff9b','#f6c348'],e.bonus?5:10);break;
       case 'coin':pop(e,'+'+e.amount);break;
       case 'treasure':pop(e,'宝箱','#fff2be');burst(e.x,e.y,['#fc5','#fff','#ff9156'],18);break;
       case 'hit':burst(e.x,e.y,['#f64','#ffc'],6);break;
@@ -102,11 +109,12 @@ export function makeRenderer(canvas) {
   }
   function draw(s,dt){
     if(prev!==s){
-      prev=s;base=backdrop(s);dirty=true;ghosts=[];particles=[];swipes=[];pops=[];bolts=[];
+      fx.reset();prev=s;base=backdrop(s);dirty=true;ghosts=[];particles=[];swipes=[];pops=[];bolts=[];
     }
     if(dirty)refreshGrass(s);
     c.drawImage(base,0,0);
     c.drawImage(straw.canvas,0,0);
+    fx.festival(s);
     const b=s.ball;
     if(!s.launching&&s.mode!=='ready')line(382,120,399,120,'#eb9d53',2);
     for(const p of s.patches){
@@ -121,6 +129,7 @@ export function makeRenderer(canvas) {
     });
     for(const it of s.items){
       const x=it.x,y=it.y,age=s.elapsed-it.born,ready=available(s,it);
+      if(it.bonus){fx.hive(it,s,ready);continue;}
       const t=Math.min(1,age/.36);
       const bob=reduced?0:Math.round(16*Math.sin(t*Math.PI)+Math.sin(s.time*5+x)*1.5);
       oval(x,y+6,12,5,'#0b2428');
@@ -150,6 +159,7 @@ export function makeRenderer(canvas) {
       box(x-21,y-27,42,6,'#10192d');box(x-20,y-26,40,4,'#465266');
       box(x-20,y-26,Math.ceil(40*hp/queen.max),4,'#ff6a5c');
     }
+    fx.orb(s);
     prop(LEFT,s.left);prop(RIGHT,s.right);
     const depth=s.mode==='ready'?s.charge*9:0;
     box(381,539+depth,21,6,'#714034');box(381,537+depth,21,4,'#ffc469');
@@ -181,6 +191,8 @@ export function makeRenderer(canvas) {
       line(p.x,p.y,p.x+dx,p.y+dy,p.col,d>.5?3:2);
     }
     particles=particles.filter(p=>p.life>0);
+    fx.badge(s);
+    fx.effects(s,dt);
     if(s.mode!=='over'){
       if(dt&&s.mode==='play'&&!reduced){
         ghosts.unshift({x:b.x,y:b.y});if(ghosts.length>5)ghosts.pop();

@@ -1,21 +1,23 @@
-import {H,R,dist,rng,generateMap,readyBall,move,resetBall,isOpen} from './field.js?v=5';
-import {equipment,checkLevel,chest} from './equipment.js?v=5';
-export * from './field.js?v=5';
-export * from './equipment.js?v=5';
+import {H,R,dist,rng,generateMap,readyBall,move,resetBall,isOpen} from './field.js?v=6';
+import {fieldState,updateField,slashPath,leftOf,PICKUP_DELAY} from './field-items.js?v=6';
+export * from './field-items.js?v=6';
+import {equipment,checkLevel,chest} from './equipment.js?v=6';
+export * from './field.js?v=6';
+export * from './equipment.js?v=6';
 
-export const RUN_SECONDS=600, PICKUP_DELAY=.85, EXIT_RADIUS=29;
+export const RUN_SECONDS=600, EXIT_RADIUS=29;
 export const BOSS_TIMES=[90,210,330,450,540];
 const BURST_RADIUS=43;
 const point=p=>({x:p.x,y:p.y});
 const at=(s,type,p,extra={})=>s.events.push({type,...point(p),...extra});
-export const reach=s=>s.evolved.blade?42:24+3*s.inventory.blade;
+export const reach=s=>leftOf(s,'fury')?64:s.evolved.blade?42:24+3*s.inventory.blade;
 export const clock=s=>{
   const left=Math.max(0,Math.ceil(RUN_SECONDS-s.elapsed));
   return String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
 };
 
-function guard(s,p){
-  if(!p||s.enemies.length>=Math.min(8,3+s.wave)||s.enemies.some(e=>e.home===p.index))return;
+function guard(s,p,swarm=false){
+  if(!p||s.enemies.length>=(swarm?8:Math.min(8,3+s.wave))||s.enemies.some(e=>e.home===p.index))return;
   const phase=p.index*1.1;
   const hp=s.wave>=4?3:s.wave>=2?2:1;
   s.enemies.push({x:p.x+32*Math.cos(phase),y:p.y,home:p.index,phase,hp,alive:true,flash:0,latch:false});
@@ -23,7 +25,7 @@ function guard(s,p){
 export function newState(seed){
   const map=generateMap(seed);
   const state={
-    ...map,...equipment(),ball:readyBall(),mode:'ready',left:.48,right:Math.PI-.48,charge:0,
+    ...map,...equipment(),field:fieldState(map.seed),ball:readyBall(),mode:'ready',left:.48,right:Math.PI-.48,charge:0,
     score:0,honey:0,coins:0,lives:3,hp:3,level:1,xp:0,
     random:rng(map.seed^0xb7540f4),enemies:[],boss:null,items:[],projectiles:[],
     wave:0,nextGuard:7,nextBoss:0,bossKills:0,ice:0,cradle:0,
@@ -77,36 +79,49 @@ function waves(s){
     }
   }
 }
-function harvest(s,it){
-  const amount=10+2*s.inventory.pouch;
-  s.honey++;s.score+=500;s.xp+=amount;
+function harvest(s,it,silent){
+  const amount=it.bonus?2:10+2*s.inventory.pouch;
+  if(it.bonus)s.field.feastTotal++;
+  s.honey++;s.score+=it.bonus?1000:500;s.xp+=amount;
   const p=s.patches[it.patch];
   if(p){p.taken=true;p.lastHarvest=s.honey;}
-  at(s,'hive',it,{amount});
+  if(!silent)at(s,'hive',it,{amount,bonus:!!it.bonus});
   if(s.inventory.heart&&++s.herbs>=7-s.inventory.heart){
     s.herbs=0;s.hp=Math.min(3,s.hp+1);
   }
   // Keep the drain meaningful while supporting a full ten-minute run.
   if(s.honey%12===0&&s.lives<5){s.lives++;s.events.push({type:'life'});}
 }
-export function collect(s,ring=false){
-  ring=ring&&s.inventory.bell>0&&!s.cool.bell;
+export function collect(s,ring=false,magnet=false){
+  ring=!magnet&&ring&&s.inventory.bell>0&&!s.cool.bell;
   const range=20+5*s.inventory.cord;
   let rang=false,freeze=false,throwGold=false;
-  const keep=[];
+  const keep=[],loot=[];
+  const beforeXP=s.xp;
   for(const it of s.items){
     const d=dist(s.ball,it);
     if(d>Math.max(EXIT_RADIUS,range+5))it.departed=true;
-    if(!available(s,it)||(!ring&&d>range)){keep.push(it);continue;}
+    if(!available(s,it)||(!magnet&&!ring&&d>range)){keep.push(it);continue;}
     if(ring&&d>range)rang=true;
-    if(it.type==='hive'){harvest(s,it);freeze=true;}
+    if(magnet||ring)loot.push({x:it.x,y:it.y,kind:it.type,amount:it.amount});
+    if(it.type==='hive'){harvest(s,it,magnet||ring);freeze=true;}
     else if(it.type==='chest'){
       s.score+=1000;at(s,'treasure',it);chest(s);
     }else{
-      s.coins+=it.amount;s.score+=it.amount*25;at(s,'coin',it,{amount:it.amount});throwGold=true;
+      s.coins+=it.amount;s.score+=it.amount*25;
+      if(!magnet&&!ring)at(s,'coin',it,{amount:it.amount});
+      throwGold=true;
     }
   }
   s.items=keep;
+  if(magnet&&!loot.length){
+    // A recently used bell can leave nothing to attract. The magnet still pays out.
+    s.coins+=10;s.score+=250;
+  }
+  if(magnet||loot.length){
+    at(s,'gather',s.ball,{loot,xp:s.xp-beforeXP,magnet});
+    if(loot.length)s.field.showUntil=s.elapsed+.65;
+  }
   if(rang)use(s,'bell',24-5*s.inventory.bell,s.ball);
   // Resolve attacks after collection, preserving any fresh loot they create.
   if(freeze&&use(s,'ice',8,s.ball)){
@@ -119,8 +134,8 @@ function targets(s){
   const live=s.enemies.filter(e=>e.alive);
   return s.boss?[s.boss,...live]:live;
 }
-function hurtEnemy(s,e,power=1){
-  if(e.flash>0||e.alive===false)return;
+function hurtEnemy(s,e,power=1,instant=false){
+  if((e.flash>0&&!instant)||e.alive===false||!e.hp)return;
   e.hp=Math.max(0,e.hp-power);
   if(e===s.boss){
     e.flash=.48;e.latch=true;
@@ -137,6 +152,27 @@ function hurtEnemy(s,e,power=1){
   }else{
     e.flash=.25;e.latch=true;at(s,'hit',e);
   }
+}
+function swarm(s){
+  const orb=s.field.orb;
+  const near=orb?.id==='flash'&&dist(s.ball,orb)<100&&s.enemies.length<3;
+  if(!near&&s.elapsed<s.field.swarmAt)return;
+  s.field.swarmAt=s.elapsed+2.5;
+  for(const p of s.patches){
+    if(dist(p,s.ball)>80)guard(s,p,true);
+  }
+}
+function flashStrike(s){
+  const bees=targets(s);
+  const points=slashPath(s.ball,bees.length?bees:s.bumpers);
+  // Snapshot first. Splash damage can also kill another member of the chain.
+  at(s,'flashStrike',s.ball,{points,count:bees.length});
+  for(const e of bees)hurtEnemy(s,e,e.hp,true);
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],n=Math.ceil(dist(a,b)/16)||1;
+    for(let j=1;j<=n;j++)mow(s,{x:a.x+(b.x-a.x)*j/n,y:a.y+(b.y-a.y)*j/n},17);
+  }
+  s.field.showUntil=s.elapsed+.62;
 }
 // At 240 Hz a fast slash crosses many tufts. Cut the entire swept strip even
 // between sound/animation beats. A meadow grants each reward just once.
@@ -206,13 +242,13 @@ function blades(s,id,b){
   }
 }
 function attack(s,dt){
-  const b=s.ball,r=reach(s);
+  const b=s.ball,r=reach(s),fury=leftOf(s,'fury')>0;
   const grass=mow(s,b);
   let hit=false;
-  if(!s.attackCooldown){
+  if(!s.attackCooldown||fury){
     for(const e of targets(s)){
-      if(!e.flash&&!e.latch&&dist(e,b)<r+(e===s.boss?12:3)){
-        hurtEnemy(s,e,s.evolved.blade?3:s.inventory.blade>=3?2:1);hit=true;
+      if(!e.flash&&(!e.latch||fury)&&dist(e,b)<r+(e===s.boss?12:3)){
+        hurtEnemy(s,e,fury?4:s.evolved.blade?3:s.inventory.blade>=3?2:1);hit=true;
       }
     }
   }
@@ -262,7 +298,7 @@ function patrol(s,dt){
   if(dist(q,s.ball)>58)q.latch=false;
 }
 function sting(s,e){
-  if(s.invincible||s.ice||e.flash||e.alive===false)return;
+  if(s.invincible||s.ice||leftOf(s,'fury')||e.flash||e.alive===false)return;
   if(use(s,'shell',32-7*s.inventory.shell,s.ball))hurtEnemy(s,e,3);
   else{
     s.hp--;at(s,'sting',s.ball);
@@ -296,17 +332,23 @@ export function step(s,input,dt){
   }
   for(const id in s.cool)if(s.cool[id])s.cool[id]=Math.max(0,s.cool[id]-dt);
   waves(s);
+  swarm(s);
+  const power=updateField(s);
+  if(s.field.swarmAt<=s.elapsed)swarm(s);
   if(!s.launching){
     patrol(s,dt);
+    if(power==='flash')flashStrike(s);
+    if(power==='magnet')collect(s,false,true);
     if(hits.drum)strike(s,hits.drum,'bolt');
     if(hits.flip)blades(s,'moon',b);
     attack(s,dt);
-    collect(s,hits.flip);
+    if(power!=='magnet')collect(s,hits.flip);
     refresh(s,hits.drum);
     for(const e of targets(s)){
       if(s.mode==='play'&&dist(b,e)<R+(e===s.boss?12:7))sting(s,e);
     }
     s.enemies=s.enemies.filter(e=>e.alive);
-    checkLevel(s);
+    // Let the burst finish before the level-up panel covers the playfield.
+    if(s.elapsed>=s.field.showUntil)checkLevel(s);
   }
 }

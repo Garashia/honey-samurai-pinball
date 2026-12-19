@@ -54,6 +54,32 @@ const profile=[
   '....knnnnkkyo...'
 ];
 const tools={
+  feast:[
+    '...y...y...y...','..Wy..yWy..yW..','..kgyyygyyygk..','..kgggggggggk..',
+    '..kRrrrrrrrRk..','..kWyyyyyyyyk..','.kWyygggggyyyk.','kyggyyyyyygggyk',
+    'kyyygggggggyyyk','kgggyykkkyygggk','kyyyyykkkyyyyyk','.kgggyyygygggk.',
+    '..kyygggggyyk..','...kkgyyygkk...','.....kkkkk.....'
+  ],
+  magnet:[
+    '..kkkk...kkkk..','.kWccbk.kWccbk.','.kWccbk.kWccbk.','.kbbbbk.kbbbbk.',
+    '.kRRrrk.kRRrrk.','.kRWrrk.kRWrrk.','.kRWrrk.kRWrrk.','.kRWrrk.kRWrrk.',
+    '.kRWrrkkkRWrrk.','.kRWRrrrrRRrrk.','..kRWWRRRRrrk..','...kRRRRrrrk...',
+    '....kkrrrkk....','......kkk......'
+  ],
+  flash:[
+    '............Wcc','..........cWWc.','........ccWWc..','......kcWWWc...','.....kcWWWck...',
+    '...cWWWWcck..c.','..kccccWWWWc.c.','.c..kcWWWcck...','...kcWWWck.....',
+    '..kcWWcck..c...','..cWWck...cWc..','.cWck......c...','cWc............','W..............'
+  ],
+  fury:[
+    '.W...........W.','.uy..RR.RR..yu.','.kyyRrrrrrRyyk.','..kggRrrrRggk..','..kRrRRRRRrRk..',
+    '.krkkRrrrRkkrk.','.kryykkkkkyyrk.','.krkyykRkyykrk.','..kRrrygyrrRk..',
+    '..kWkrrrrrkWk..','..kWWkkkkkWWk..','...krWWkWWrk...','....krrrrrk....','.....kkkkk.....'
+  ],
+  golden:[
+    '.....yy.....','....kWWk....','...kyyyyk...','..kyWWyyyk..','.kWggggggyk.',
+    'kWyyyyyyyyyk','kygggkkgggyk','kyyyykkgyyyk','.kyggggggyk.','..kyyyyyyk..','...kkkkkk...'
+  ],
   blade:[
     '............kk','...........kWk','..........kWbk','.........kWbk.','........kWbk..',
     '.......kWbk...','...k..kWbk....','..kykkWbk.....','...kyybk......','...kryyk......',
@@ -142,7 +168,7 @@ const flip=rows=>rows.map(r=>[...r].reverse().join(''));
 export function createAtlas(){
   const sheet=document.createElement('canvas'),frames=new Map();
   const cell=20;
-  sheet.width=cell*8;sheet.height=cell*6;
+  sheet.width=cell*8;sheet.height=cell*7;
   const c=sheet.getContext('2d');
   function add(key,rows){
     const i=frames.size,x=i%8*cell,y=Math.floor(i/8)*cell;

@@ -1,6 +1,6 @@
 // A short filtered noise burst for leaves, with a separate metallic sweep.
 // Voices share a master gain; an option change also silences ringing sounds.
-let ac,master,noise,enabled=false,lastCut=-1;
+let ac,master,noise,enabled=false,lastCut=-1,lastChime=-1,lastHit=-1,lastGrassDrop=-1;
 export function toggleSound(){
   try{
     if(!ac){
@@ -41,6 +41,18 @@ function leaves(duration= .14){
 export function playSound(e){
   if(!enabled)return;
   switch(e.type){
+    case 'shower':
+      [659,784,988,1318,1568].forEach((f,i)=>tone(f,.16,f*1.05,i*.055,'triangle'));break;
+    case 'flashStrike':
+      leaves(.19);tone(2300,.21,120,0,'sawtooth');tone(160,.23,42,.12,'triangle');
+      for(let i=0;i<Math.min(e.count,8);i++)tone(640+120*i,.12,1400,.023*i,'triangle');
+      break;
+    case 'gather':
+      for(let i=0;i<Math.min(10,2+e.loot.length);i++)tone(300+i*118,.14,520+i*129,i*.035,'triangle');
+      break;
+    case 'power':
+      if(e.id==='fury'){tone(120,.4,600,0,'sawtooth');leaves(.2);}
+      break;
     case 'grass':
       if(ac.currentTime-lastCut<.045)break;
       lastCut=ac.currentTime;leaves(.11);
@@ -50,13 +62,22 @@ export function playSound(e){
     case 'bump':tone(227,.13,72,0,'triangle');break;
     case 'flipper':tone(140,.04,80);break;
     case 'launch':tone(140,.2,850,0,'triangle');break;
-    case 'hive':tone(784,.11);tone(1175,.12,1175,.065);break;
+    case 'hive':
+      if(e.bonus){
+        if(ac.currentTime-lastChime>.055)tone(1050,.095,1630,0,'triangle');
+        lastChime=ac.currentTime;break;
+      }
+      tone(784,.11);tone(1175,.12,1175,.065);break;
     case 'coin':tone(1320,.075);tone(1760,.09,1760,.065);break;
-    case 'reveal':tone(440,.08,900,0,'triangle');break;
+    case 'reveal':
+      if(ac.currentTime-lastGrassDrop<.05)break;
+      lastGrassDrop=ac.currentTime;tone(440,.08,900,0,'triangle');break;
     case 'level':case 'win':
       [523,659,784,1046].forEach((hz,i)=>tone(hz,.21,hz,i*.07));break;
     case 'evolve':case 'treasure':case 'pickup':tone(660,.08);tone(880,.12,880,.07);break;
-    case 'blast':case 'defeat':case 'bossHit':leaves();tone(396,.14,120);break;
+    case 'blast':case 'defeat':case 'bossHit':
+      if(ac.currentTime-lastHit<.055)break;
+      lastHit=ac.currentTime;leaves();tone(396,.14,120);break;
     case 'lightning':leaves(.2);tone(820,.15,140);break;
     case 'boss':tone(165,.28);tone(82,.44,82,.24);break;
     case 'drain':case 'sting':case 'over':tone(210,.25,65);break;
