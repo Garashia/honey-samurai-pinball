@@ -335,21 +335,20 @@ function coverPickup(s){
 }
 function rewards(s){
   if(s.xp<nextXP(s.level))return;
-  if(s.pendingPick){
-    if(s.ball.y>=410||nearBars(s.ball))return;
-    s.pendingPick=false;
-  }else if(nearBars(s.ball)&&eligible(s).length){
+  // A second pickup can cross the XP threshold as we leave the flippers.
+  // Treat the whole protected pass as one uninterrupted shot.
+  if((s.net||s.returning||nearBars(s.ball))&&(s.pendingPick||eligible(s).length)){
     s.pendingPick=true;
     coverPickup(s);
     return;
   }
+  s.pendingPick=false;
   // Also protect the approach during the longer pack and magnet animations.
   if(s.elapsed>=s.field.showUntil)checkLevel(s);
 }
 function rescue(s){
   const b=s.ball;
-  if(b.y<450)s.returning=false;
-  if(b.y<410&&!nearBars(b))s.net=false;
+  if(b.y<410&&!nearBars(b))s.returning=s.net=false;
   if(!s.net||b.y<NET_Y-R||b.vy<=0)return;
   s.net=false;s.returning=true;
   b.y=NET_Y-R;

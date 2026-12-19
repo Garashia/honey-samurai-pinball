@@ -1,5 +1,5 @@
-import {POWERS,leftOf,SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=9';
-import {makeRenderer,icon} from './render.js?v=9';
+import {POWERS,leftOf,SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=10';
+import {makeRenderer,icon} from './render.js?v=10';
 import {scenery} from './art.js?v=7';
 import {playSounds,toggleSound} from './sound.js?v=9';
 

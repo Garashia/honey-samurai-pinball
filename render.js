@@ -1,4 +1,4 @@
-import {W,H,LEFT,RIGHT,flipEnd,available,rng,PICKUP_DELAY,NET_Y} from './physics.js?v=9';
+import {W,H,LEFT,RIGHT,flipEnd,available,rng,PICKUP_DELAY,NET_Y} from './physics.js?v=10';
 import {pen,layer,drum,grassTile,backdrop} from './art.js?v=7';
 import {fieldArt} from './field-art.js?v=7';
 import {createAtlas} from './sprites.js?v=7';

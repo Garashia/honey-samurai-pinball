@@ -11,8 +11,8 @@ function approach(x=197,y=520,vy=400){
   return s;
 }
 const saves=s=>s.events.filter(e=>e.type==='netSave');
-function untilPick(s,input={}){
-  for(let i=0;i<480&&s.mode==='play';i++)step(s,input,dt);
+function untilPick(s,input={},steps=480){
+  for(let i=0;i<steps&&s.mode==='play';i++)step(s,input,dt);
   assert.equal(s.mode,'pick');assert.ok(s.ball.y<410);
 }
 
@@ -81,4 +81,18 @@ test('no passive save from an upper pickup, locked loot, regular drop or reset',
   const fresh=approach();fresh.xp=44;step(fresh,{},dt);
   assert.ok(fresh.pendingPick&&fresh.net);resetBall(fresh);
   assert.ok(!fresh.pendingPick&&!fresh.net&&!fresh.returning);
+});
+
+test('picking up a second reward on the way out waits until the whole protected pass ends',()=>{
+  const s=approach(294,421,522);
+  s.field.orb={id:'fury',x:294,y:421,born:0,expires:12};
+  step(s,{},dt);assert.ok(s.net);assert.ok(!s.pendingPick);
+  s.ball={x:322,y:433,vx:0,vy:-300};
+  s.xp=42;
+  const hive=drop(s,322,433,'hive');hive.departed=hive.bonus=true;
+  s.elapsed=1;step(s,{},dt);
+  assert.ok(s.net&&s.pendingPick);assert.equal(s.mode,'play');
+  // This shot first hits the rail, and rolls across the flippers before reaching the net.
+  untilPick(s,{},240*8);
+  assert.ok(!s.net&&!s.pendingPick);assert.equal(s.level,2);
 });
