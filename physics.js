@@ -1,11 +1,12 @@
-import {H,R,dist,rng,generateMap,readyBall,move,resetBall,isOpen} from './field.js?v=7';
+import {H,R,dist,rng,generateMap,readyBall,move,resetBall,isOpen,clamp,LEFT,RIGHT} from './field.js?v=9';
 import {fieldState,updateField,slashPath,leftOf,PICKUP_DELAY} from './field-items.js?v=7';
 export * from './field-items.js?v=7';
-import {equipment,checkLevel,chest} from './equipment.js?v=7';
-export * from './field.js?v=7';
+import {equipment,checkLevel,chest,nextXP,eligible} from './equipment.js?v=7';
+export * from './field.js?v=9';
 export * from './equipment.js?v=7';
 
 export const RUN_SECONDS=600, EXIT_RADIUS=29;
+export const NET_Y=564;
 export const BOSS_TIMES=[90,210,330,450,540];
 const BURST_RADIUS=43, PACK_SIZE=5;
 const point=p=>({x:p.x,y:p.y});
@@ -29,6 +30,7 @@ export function newState(seed){
     score:0,honey:0,coins:0,lives:3,hp:3,level:1,xp:0,
     random:rng(map.seed^0xb7540f4),enemies:[],boss:null,items:[],projectiles:[],
     wave:0,nextGuard:7,nextBoss:0,bossKills:0,ice:0,cradle:0,
+    net:false,returning:false,pendingPick:false,
     time:0,elapsed:0,events:[],saved:0,invincible:0,attackCooldown:0,
     slash:0,chain:0,chainLeft:0,swingDelay:0,boostCooldown:0,
     bumperFlash:map.bumpers.map(()=>0),direction:'up',motion:'idle',
@@ -128,6 +130,7 @@ export function collect(s,ring=false,magnet=false){
       throwGold=true;
     }
   }
+  if(magnet||keep.length<s.items.length)coverPickup(s);
   s.items=keep;
   if(magnet&&!loot.length){
     // A recently used bell can leave nothing to attract. The magnet still pays out.
@@ -322,6 +325,40 @@ function sting(s,e){
   s.invincible=1.2;
 }
 
+// Keep the flippers live when a reward arrives on the approach. Include fast
+// shots that would reach the flippers within the player's reaction window.
+function nearBars(b){
+  return b.y>=450||(b.y>=300&&b.y+b.vy*.22>=465);
+}
+function coverPickup(s){
+  if(s.mode==='play'&&!s.launching&&!s.returning&&nearBars(s.ball))s.net=true;
+}
+function rewards(s){
+  if(s.xp<nextXP(s.level))return;
+  if(s.pendingPick){
+    if(s.ball.y>=410||nearBars(s.ball))return;
+    s.pendingPick=false;
+  }else if(nearBars(s.ball)&&eligible(s).length){
+    s.pendingPick=true;
+    coverPickup(s);
+    return;
+  }
+  // Also protect the approach during the longer pack and magnet animations.
+  if(s.elapsed>=s.field.showUntil)checkLevel(s);
+}
+function rescue(s){
+  const b=s.ball;
+  if(b.y<450)s.returning=false;
+  if(b.y<410&&!nearBars(b))s.net=false;
+  if(!s.net||b.y<NET_Y-R||b.vy<=0)return;
+  s.net=false;s.returning=true;
+  b.y=NET_Y-R;
+  b.vx=clamp(((LEFT.x+RIGHT.x)/2-b.x)*1.6+b.vx*.14,-145,145);
+  b.vy=-660;
+  s.direction='up';s.motion='fly';s.stallTime=s.cradle=0;
+  at(s,'netSave',b);
+}
+
 export function step(s,input,dt){
   if(s.mode!=='play'&&s.mode!=='ready')return;
   s.time+=dt;
@@ -331,6 +368,7 @@ export function step(s,input,dt){
   const hits=move(s,input,dt);
   if(s.mode==='ready')return;
   const b=s.ball;
+  rescue(s);
   if(s.stallTime>2.1){resetBall(s);s.events.push({type:'unstuck'});return;}
   if(b.y>H+8){
     if(s.saved>0)s.events.push({type:'save'});
@@ -349,6 +387,7 @@ export function step(s,input,dt){
   waves(s);
   swarm(s);
   const power=updateField(s);
+  if(power)coverPickup(s);
   if(s.field.swarmAt<=s.elapsed)swarm(s);
   if(!s.launching){
     patrol(s,dt);
@@ -363,7 +402,6 @@ export function step(s,input,dt){
       if(s.mode==='play'&&dist(b,e)<R+(e===s.boss?12:7))sting(s,e);
     }
     s.enemies=s.enemies.filter(e=>e.alive);
-    // Let the burst finish before the level-up panel covers the playfield.
-    if(s.elapsed>=s.field.showUntil)checkLevel(s);
+    if(s.mode==='play')rewards(s);
   }
 }

@@ -88,6 +88,7 @@ export function flipEnd(x,y,a){return [x+53*Math.cos(a),y+53*Math.sin(a)];}
 export const readyBall=()=>({...LAUNCH,vx:0,vy:0});
 export function resetBall(s) {
   s.ball=readyBall(); s.mode=s.lives>0?'ready':'over'; s.charge=0; s.saved=0;
+  s.net=s.pendingPick=s.returning=false;
   s.motion='idle'; s.direction='up'; s.launching=false; s.stallTime=0;
   s.stallX=LAUNCH.x; s.stallY=LAUNCH.y;
   s.invincible=0; s.projectiles.length=0; s.attackCooldown=0;
@@ -134,6 +135,9 @@ export function move(s,input,dt) {
       }
       if(boost)s.boostCooldown=BOOST_INTERVAL;
     }
+    // The rescue net sends the samurai through the gap from below, even
+    // when both flippers meet mid-swing. This is not a player-initiated hit.
+    if(s.returning)continue;
     for(const [p,a,old] of [[LEFT,s.left,oldL],[RIGHT,s.right,oldR]]){
       const [ex,ey]=flipEnd(p.x,p.y,a);
       const hit=segment(b,p.x,p.y,ex,ey,5,.75,pass===0?(a-old)/dt:0);

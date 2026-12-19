@@ -1,4 +1,4 @@
-import {W,H,LEFT,RIGHT,flipEnd,available,rng,PICKUP_DELAY} from './physics.js?v=8';
+import {W,H,LEFT,RIGHT,flipEnd,available,rng,PICKUP_DELAY,NET_Y} from './physics.js?v=9';
 import {pen,layer,drum,grassTile,backdrop} from './art.js?v=7';
 import {fieldArt} from './field-art.js?v=7';
 import {createAtlas} from './sprites.js?v=7';
@@ -65,6 +65,7 @@ export function makeRenderer(canvas) {
       case 'wind':case 'blast':if(!reduced)swipes.push({...e,life:.145});break;
       case 'gold':case 'lightning':bolts.push({...e,life:.22});break;
       case 'bump':burst(e.x,e.y,['#fff2ac','#ffae57'],4,.7);break;
+      case 'netSave':burst(e.x,e.y,['#62eed6','#fff4a1','#c1ffff'],16,1.3);break;
       case 'used':
         if(e.id==='ice')pop(e,'凍結','#aef9ff');
         burst(e.x,e.y,['#89f4eb','#fdfffb'],7);break;
@@ -168,6 +169,21 @@ export function makeRenderer(canvas) {
       box(x-20,y-26,Math.ceil(40*hp/queen.max),4,'#ff6a5c');
     }
     fx.orb(s);
+    if(s.net||s.returning){
+      const x=(LEFT.x+RIGHT.x)/2;
+      const y=NET_Y,lit=s.returning?'#fff7b4':'#7affdf';
+      line(x-68,y,x+68,y,'#073b47',9);
+      for(let i=-64;i<64;i+=8){
+        line(x+i,y-3,x+i+8,y+3,'#1cafa5',2);
+        line(x+i,y+3,x+i+8,y-3,lit,2);
+      }
+      line(x-68,y-4,x+68,y-4,lit,2);
+      for(const side of [-1,1]){
+        const pin=x+side*68;
+        box(pin-4,y-9,9,16,'#884a32');box(pin-3,y-8,7,12,'#ffb449');
+        spark(pin,y-7,'#fff5c1',4);
+      }
+    }
     prop(LEFT,s.left);prop(RIGHT,s.right);
     const depth=s.mode==='ready'?s.charge*9:0;
     box(381,539+depth,21,6,'#714034');box(381,537+depth,21,4,'#ffc469');

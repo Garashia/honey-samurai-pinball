@@ -57,6 +57,7 @@ export function cuesFor(events){
       case 'level':add('level',types.has('pickup') ? .3 : types.has('hive') ? .2 : 0);break;
       case 'life':add('life',gather ? .17 :.14,.78);break;
       case 'drain':case 'sting':if(!types.has('over'))add(e.type);break;
+      case 'netSave':add('save');break;
       case 'flashStrike':case 'launch':case 'bump':case 'flipper':case 'boss':
       case 'save':case 'win':case 'over':add(e.type);break;
     }

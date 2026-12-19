@@ -1,7 +1,7 @@
-import {POWERS,leftOf,SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=8';
-import {makeRenderer,icon} from './render.js?v=8';
+import {POWERS,leftOf,SLOTS,clock,owned,partner,nameOf,eligible,evolves,canReroll,pick,reroll,nextXP,toolById,newState,launch,step,TOOLS,REROLL_PRICE} from './physics.js?v=9';
+import {makeRenderer,icon} from './render.js?v=9';
 import {scenery} from './art.js?v=7';
-import {playSounds,toggleSound} from './sound.js?v=8';
+import {playSounds,toggleSound} from './sound.js?v=9';
 
 const $=id=>document.getElementById(id);
 const renderer=makeRenderer($('game'));
@@ -25,9 +25,10 @@ function text(id,value){
 function picture(id){
   const c=document.createElement('canvas');icon(c,id);c.setAttribute('aria-hidden','true');return c;
 }
-function clearInput(){
+function clearInput(keepBars=false){
   for(const k of slots){
-    held[k].clear();input[k]=false;$(k).classList.remove('active');
+    if(!keepBars||k==='launch')held[k].clear();
+    input[k]=held[k].size>0;$(k).classList.remove('active');
   }
   s.charge=0;
 }
@@ -92,11 +93,12 @@ function hud(){
     flash:'光の線で蜂を全滅！',fury:'8秒間、巨大な斬撃！'
   })[orb.id]:active==='feast'?'黄金の巣　1個で1,000点！':active==='fury'?'鬼神の面　蜂の針を無効化！':
     s.boss?'大蜂を倒せば宝箱　生存で勝利':'10分生き残ろう！　巣12個で残機＋1';
-  text('mission',mission);
-  $('mission').style.color=orb?POWERS[orb.id].color:active?POWERS[active].color:'';
+  const guard=s.pendingPick?'救済網あり　打ち返すと装備選択':'救済網あり　落ちても一度だけ復帰';
+  text('mission',s.net?guard:mission);
+  $('mission').style.color=s.net?'#7affdf':orb?POWERS[orb.id].color:active?POWERS[active].color:'';
 }
 function panelState(name,title,body,main,extra=''){
-  clearInput();dialog=name;until=0;panel.hidden=false;
+  clearInput(name==='pick');dialog=name;until=0;panel.hidden=false;
   text('overlayTitle',title);text('overlayText',body);
   $('details').hidden=true;
   $('restart').hidden=!main;text('restart',main);
@@ -114,12 +116,13 @@ function panelState(name,title,body,main,extra=''){
   if(!picking)$('restart').focus({preventScroll:true});
 }
 function closePanel(resuming=true){
-  clearInput();dialog='';panel.hidden=true;
+  clearInput(dialog==='pick');dialog='';panel.hidden=true;
   $('pause').disabled=false;$('newMap').disabled=false;
   text('pause','Ⅱ');$('pause').ariaLabel='一時停止';
   buttons.classList.remove('selecting');
   for(const [i,id] of slots.entries()){
     $(id).disabled=false;$(id).replaceChildren(...normal[i].nodes);$(id).ariaLabel=normal[i].label;
+    $(id).classList.toggle('active',input[id]);
   }
   if(resuming&&s.mode==='play')freeze=.42;
   until=0;hud();
@@ -169,6 +172,7 @@ function pause(){
   const lines=[
     '草を半分刈ると巣、8割で小判と2 XP。蜂を倒すと周囲の草も刈れて3 XP、蜂の巣×5パックが出現。',
     '宝は一度離れ、光ったら回収。巣は1個 '+(10+2*s.inventory.pouch)+' XP。12個ごとに残機＋1（上限5）。',
+    'バー付近で宝を拾うと救済網が一度だけ落下を防ぎます。装備選択は侍が上に戻るまで待ちます。',
     '武器とお守りは各6枠。同じ装備を選ぶと強化。小判5枚で候補の入れ替えは1回まで。',
     '大蜂は巣×5と宝箱を落とす。宝箱は、Lv.4の武器と対応するお守りがそろえば進化。なければ手持ちを強化。',
     '【盤面のアイテム】触れると自動で発動。装備枠は使いません。',
@@ -288,6 +292,7 @@ function pumpEvents(){
       case 'jackpot':show('宝箱！ 小判＋15',2,2);break;
       case 'used':if(['charm','bell','shell'].includes(e.id))show(nameOf(s,e.id)+' 発動！',1.3,1);break;
       case 'sting':show('蜂に刺された！');break;
+      case 'netSave':show('救済網で復帰！ 残機そのまま',1.25,4);break;
       case 'save':case 'unstuck':show('残機そのまま。もう一度発射！');break;
       case 'drain':show('残機 −1　バネで再出陣');break;
       case 'boss':show('大蜂出現！ 倒すと宝箱',2.5,2);break;
