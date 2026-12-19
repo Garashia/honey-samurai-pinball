@@ -1,108 +1,281 @@
-export const W=416,H=576,R=8;
-export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-export const LAUNCH={x:391,y:527},LEFT={x:133,y:516},RIGHT={x:261,y:516};
-export const RUN_SECONDS=180,SHOP_INTERVAL=30;
-export const MAX_SPEED=1050,BUMPER_LIMIT=840,BOOST_INTERVAL=.2;
-export const walls=[
-[12,460,12,72],[12,72,23,45],[23,45,50,16],[50,16,350,16],[350,16,382,36],[382,36,404,65],[404,65,404,552],
-[12,460,133,516],[378,460,261,516],[378,548,404,548],[378,120,378,548],
-// Single, open slingshot faces: no narrow parallel channels or horizontal shelves.
-[18,360,76,404],[372,360,314,404]
+import {H, R, dist, rng, generateMap, readyBall, move, resetBall} from './field.js?v=4';
+export * from './field.js?v=4';
+
+export const GOAL=12, PICKUP_DELAY=.85, REROLL_PRICE=5, EXIT_RADIUS=29;
+const REACH=27, PICKUP_RADIUS=R+12, BURST_RADIUS=43;
+export const TOOLS=[
+  {id:'star',name:'風車手裏剣',uses:3,trigger:'斬撃',desc:'進む先に刃を飛ばし、草と蜂を貫く。'},
+  {id:'bolt',name:'雷のばち',uses:3,trigger:'太鼓',desc:'太鼓に当てると蜂に落雷。いなければ草を刈る。'},
+  {id:'bell',name:'招き鈴',uses:2,trigger:'打ち返し',desc:'バーで打ち返すと光った巣と小判を一括回収。'},
+  {id:'charm',name:'身代わり札',uses:1,trigger:'落下',desc:'残機を失う落下を一度だけ防ぐ。'},
+  {id:'fan',name:'紅葉扇',uses:3,trigger:'草刈り',desc:'半分刈った草むらを、一気に刈り尽くす。'},
+  {id:'shell',name:'返しの笠',uses:2,trigger:'被弾',desc:'蜂の針を防いで、その場で反撃する。'}
 ];
-export function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296;}}
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const segDist=(x,y,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(x-ax-t*dx,y-ay-t*dy)};
-function clearPoint(x,y,r,bumpers){return x-r>30&&x+r<361&&y-r>33&&y+r<444&&walls.every(w=>segDist(x,y,...w)>r+9)&&bumpers.every(b=>Math.hypot(x-b.x,y-b.y)>b.r+r+12);}
-export function generateMap(seed=(Math.random()*4294967296)>>>0){
- const random=rng(seed);
- // Fan-style shot corridors: sparse offset bumper banks and open central/side returns.
- const bumpers=[[101,135,19],[289,135,19],[196,249,18],[69,305,13],[323,305,13]].map(([x,y,r],i)=>({x:Math.round(x+(random()-.5)*(i<3?28:16)),y:Math.round(y+(random()-.5)*26),r}));
- const grass=[];for(let row=0;row<5;row++)for(let col=0;col<5;col++){for(let attempt=0;attempt<12;attempt++){const x=Math.round(55+col*70+(random()-.5)*32),y=Math.round(63+row*79+(random()-.5)*38);if(clearPoint(x,y,13,bumpers)&&grass.every(g=>distance(g,{x,y})>36)){grass.push({x,y,r:13,alive:true,loot:random()<.62?'hive':'coin'});break}}}
- return {seed:seed>>>0,bumpers,grass,items:[],enemies:[]};
+export const toolById=id=>TOOLS.find(t=>t.id===id);
+const point=p=>({x:p.x,y:p.y});
+const at=(s,type,p,extra={})=>s.events.push({type,...point(p),...extra});
+export const nextXP=level=>24+8*(level-1);
+
+function guard(s,p) {
+  if(s.boss||s.enemies.length>=5||s.enemies.some(e=>e.home===p.index))return;
+  const phase=p.index*1.1;
+  s.enemies.push({x:p.x+32*Math.cos(phase),y:p.y,home:p.index,phase,alive:true});
 }
-export function segment(ball,ax,ay,bx,by,r=0,e=.82,surface=null){
- const dx=bx-ax,dy=by-ay,t=clamp(((ball.x-ax)*dx+(ball.y-ay)*dy)/(dx*dx+dy*dy||1),0,1);
- const px=ax+t*dx,py=ay+t*dy;let nx=ball.x-px,ny=ball.y-py,d=Math.hypot(nx,ny);const lim=R+r;
- if(d>=lim)return false;
- if(d<.0001){nx=-dy;ny=dx;d=Math.hypot(nx,ny)||1;}nx/=d;ny/=d;
- const penetration=lim-Math.hypot(ball.x-px,ball.y-py);ball.x+=nx*(penetration+.03);ball.y+=ny*(penetration+.03);
- const sx=surface?-surface*(py-ay):0,sy=surface?surface*(px-ax):0;
- const vn=(ball.vx-sx)*nx+(ball.vy-sy)*ny;
- if(vn<0){ball.vx-=(1+e)*vn*nx;ball.vy-=(1+e)*vn*ny;}return vn<0;
+
+export function newState(seed){
+  const map=generateMap(seed);
+  const state={
+    ...map,ball:readyBall(),mode:'ready',left:.48,right:Math.PI-.48,charge:0,
+    score:0,honey:0,coins:0,lives:3,hp:3,level:1,xp:0,
+    inventory:Object.fromEntries(TOOLS.map(t=>[t.id,0])),choices:[],rerolled:false,
+    random:rng(map.seed^0xb7540f4), enemies:[],boss:null,items:[],projectiles:[],
+    time:0,elapsed:0,events:[],saved:0,invincible:0,attackCooldown:0,
+    slash:0,chain:0,chainLeft:0,swingDelay:0,boostCooldown:0,
+    bumperFlash:map.bumpers.map(()=>0),direction:'up',motion:'idle',
+    walkPhase:0,launching:false,stallTime:0,stallX:391,stallY:527,
+    cutCount:0,defeated:0,bestCut:0
+  };
+  guard(state,state.patches[3]); guard(state,state.patches[4]);
+  return state;
 }
-export function circle(ball,o,boost=true){
- let dx=ball.x-o.x,dy=ball.y-o.y,d=Math.hypot(dx,dy);if(d>=R+o.r)return false;
- if(d<.001){dx=0;dy=-1;d=1;}const nx=dx/d,ny=dy/d;ball.x=o.x+nx*(R+o.r+.03);ball.y=o.y+ny*(R+o.r+.03);const vn=ball.vx*nx+ball.vy*ny;
- if(vn>=0)return false;
- // Passive reflection never adds kinetic energy. Powered contacts have one global
- // refractory window and limited added energy, not an unconditional impulse.
- const before=Math.hypot(ball.vx,ball.vy),normal=-vn*.91;
- ball.vx+=(normal-vn)*nx;ball.vy+=(normal-vn)*ny;
- if(boost&&before<BUMPER_LIMIT){
-   const speed2=ball.vx**2+ball.vy**2,desired=Math.min(BUMPER_LIMIT,Math.hypot(before,290));
-   const extra=Math.sqrt(Math.max(normal*normal,normal*normal+desired*desired-speed2))-normal;
-   ball.vx+=extra*nx;ball.vy+=extra*ny;
- }
- return true;
+
+// Draft actual consumables. No stat mutations or time-based rewards.
+function draft(s,exclude=[]) {
+  const pool=TOOLS.map(t=>t.id).filter(id=>!exclude.includes(id));
+  s.choices=[];
+  while(s.choices.length<3){
+    const i=Math.floor(s.random()*pool.length);
+    s.choices.push(pool.splice(i,1)[0]);
+  }
 }
-const readyBall=()=>({...LAUNCH,vx:0,vy:0});
-export const UPGRADES=[
- {id:'blade',name:'長刃',desc:'自動斬撃の範囲 +7',base:5,max:5},
- {id:'tempo',name:'早業',desc:'斬撃間隔を短縮',base:5,max:5},
- {id:'magnet',name:'収集袋',desc:'解禁後の拾得範囲 +5',base:4,max:4},
- {id:'guard',name:'護符',desc:'残機 +1（上限5）・体力回復',base:7,max:99}
-];
-export function upgradeCost(s,u){return u.base+Math.floor((s.upgrades[u.id]||0)*2);}
-export function buy(s,id){if(s.mode!=='shop')return false;const u=UPGRADES.find(v=>v.id===id);if(!u||s.upgrades[id]>=u.max||s.coins<upgradeCost(s,u)||(id==='guard'&&s.lives>=5&&s.hp===3))return false;s.coins-=upgradeCost(s,u);s.upgrades[id]++;if(id==='guard'){s.lives=Math.min(5,s.lives+1);s.hp=3;}s.events.push('buy');return true;}
-export function closeShop(s){if(s.mode==='shop'){s.mode='play';s.events.push('resume');}}
-export function newState(seed){const map=generateMap(seed);return {ball:readyBall(),mode:'ready',score:0,lives:3,hp:3,...map,coins:0,honey:0,elapsed:0,nextShop:SHOP_INTERVAL,nextWave:6,wave:0,random:rng(map.seed^0xAB12CD34),upgrades:{blade:0,tempo:0,magnet:0,guard:0},bumperFlash:map.bumpers.map(()=>0),boostCooldown:0,left:.48,right:Math.PI-.48,charge:0,time:0,slash:0,attackCooldown:0,saved:0,invincible:0,events:[],motion:'idle',direction:'up',walkPhase:0,launching:false,stallTime:0,stallX:LAUNCH.x,stallY:LAUNCH.y};}
-function resetBall(s){s.ball=readyBall();s.mode=s.lives>0?'ready':'over';s.charge=0;s.saved=0;s.motion='idle';s.direction='up';s.launching=false;s.stallTime=0;s.stallX=LAUNCH.x;s.stallY=LAUNCH.y;}
-export function launch(s){if(s.mode!=='ready')return;const power=Math.max(.1,s.charge);s.ball={...LAUNCH,vx:0,vy:-(760+power*250)};s.charge=0;s.mode='play';s.launching=true;s.motion='fly';s.direction='up';s.saved=5;s.stallTime=0;s.stallX=LAUNCH.x;s.stallY=LAUNCH.y;s.events.push('launch');}
-export function flipEnd(x,y,a){return [x+53*Math.cos(a),y+53*Math.sin(a)];}
-export function drop(s,x,y,type,amount=1,delay=.85){s.items.push({x,y,type,amount,readyAt:s.elapsed+delay,departed:false,born:s.elapsed});}
-function scatter(s,x,y,type,amount){const b=s.ball,angle=Math.atan2(y-b.y,x-b.x);let tx=x,ty=y;for(const a of [angle,angle+Math.PI/2,angle-Math.PI/2,angle+Math.PI]){const nx=x+Math.cos(a)*18,ny=y+Math.sin(a)*18;if(clearPoint(nx,ny,6,s.bumpers)){tx=nx;ty=ny;break}}drop(s,tx,ty,type,amount);}
-export function collect(s){const radius=R+10+s.upgrades.magnet*5;for(const it of s.items){if(it.got)continue;const d=distance(s.ball,it);if(d>radius+8)it.departed=true;if(it.departed&&s.elapsed>=it.readyAt&&d<=radius){it.got=true;if(it.type==='hive'){s.honey++;s.score+=500;s.events.push('hive');}else{s.coins+=it.amount;s.score+=it.amount*25;s.events.push('coin');}}}s.items=s.items.filter(it=>!it.got);}
-function spawnPoint(s,r){for(let i=0;i<120;i++){const p={x:Math.round(42+s.random()*312),y:Math.round(42+s.random()*388)};if(clearPoint(p.x,p.y,r,s.bumpers)&&distance(p,s.ball)>55&&s.grass.every(g=>!g.alive||distance(g,p)>g.r+r+5)&&s.items.every(g=>distance(g,p)>24)&&s.enemies.every(e=>!e.alive||distance(e,p)>24))return p;}return null;}
-export function spawnWave(s){
- s.wave++;const intensity=Math.min(5,1+Math.floor(s.elapsed/35));let count=s.items.filter(i=>i.type==='hive').length;
- for(let i=0;i<intensity&&count<28;i++){const p=spawnPoint(s,10);if(!p)break;drop(s,p.x,p.y,'hive',1,.6);count++;if(s.enemies.filter(e=>e.alive).length<18){const q=spawnPoint(s,7);if(q)s.enemies.push({...q,alive:true,vx:0,vy:0});}}
- for(let i=0;i<2+intensity&&s.grass.filter(g=>g.alive).length<32&&s.items.length<120;i++){const p=spawnPoint(s,13);if(!p)break;s.grass.push({...p,r:13,alive:true,loot:s.random()<.60?'hive':'coin'});}
- s.nextWave=s.elapsed+Math.max(4,9-Math.floor(s.elapsed/30));s.events.push('wave');
+function checkLevel(s) {
+  if(s.mode!=='play'||s.xp<nextXP(s.level))return;
+  s.xp-=nextXP(s.level); s.level++;
+  s.mode='pick'; s.rerolled=false; draft(s);
+  s.events.push({type:'level'});
 }
-function attack(s){if(s.attackCooldown>0)return;const r=27+s.upgrades.blade*7,b=s.ball,targets=s.grass.filter(g=>g.alive&&distance(b,g)<r+g.r*.5),bees=s.enemies.filter(e=>e.alive&&distance(b,e)<r);if(!targets.length&&!bees.length)return;
- s.attackCooldown=Math.max(.16,.48-s.upgrades.tempo*.065);s.slash=.21;s.events.push('slash');
- for(const g of targets){g.alive=false;s.score+=40;scatter(s,g.x,g.y,g.loot,g.loot==='coin'?3:1);if(g.loot==='hive')scatter(s,g.x-7,g.y+7,'coin',1);}
- for(const e of bees){e.alive=false;s.score+=150;scatter(s,e.x,e.y,'coin',2);}
+export function reroll(s) {
+  if(s.mode!=='pick'||s.coins<REROLL_PRICE||s.rerolled)return false;
+  s.coins-=REROLL_PRICE; s.rerolled=true;
+  draft(s,s.choices);
+  return true;
 }
-export function step(s,input,dt){
- if(s.mode==='shop'||s.mode==='win'||s.mode==='over')return;
- s.time+=dt;for(let i=0;i<s.bumpers.length;i++)s.bumperFlash[i]=Math.max(0,s.bumperFlash[i]-dt);
- for(const k of ['slash','attackCooldown','saved','boostCooldown','invincible'])s[k]=Math.max(0,s[k]-dt);
- const oldL=s.left,oldR=s.right,targetL=input.left?-.68:.48,targetR=input.right?Math.PI+.68:Math.PI-.48;
- s.left+=clamp(targetL-s.left,-19*dt,19*dt);s.right+=clamp(targetR-s.right,-19*dt,19*dt);
- if(s.mode==='ready'){if(input.launch)s.charge=clamp(s.charge+dt*.9,0,1);return;}
- s.elapsed+=dt;if(s.elapsed>=RUN_SECONDS){s.mode='win';s.score+=s.honey*100+1000;s.events.push('win');return;}
- if(s.elapsed>=s.nextShop){s.nextShop+=SHOP_INTERVAL;s.mode='shop';s.events.push('shop');return;}
- const b=s.ball;let v=Math.hypot(b.vx,b.vy);
- if(s.launching){b.vy+=70*dt;if(b.y<93&&b.x>378&&b.vy<0)b.vx=-Math.max(160,Math.abs(b.vy)*.56);if(b.x<368)s.launching=false;}
- else{const drag=Math.exp(-.12*dt);b.vx*=drag;b.vy=b.vy*drag+285*dt;}
- b.x+=b.vx*dt;b.y+=b.vy*dt;
- // Resolve shared endpoints and overlapping flipper/rail contacts iteratively.
- for(let pass=0;pass<3;pass++){
- for(const [ax,ay,bx,by] of walls)segment(b,ax,ay,bx,by,2);
- for(let i=0;i<s.bumpers.length;i++){const boost=s.boostCooldown===0&&s.bumperFlash[i]===0&&Math.hypot(b.vx,b.vy)<BUMPER_LIMIT;if(circle(b,s.bumpers[i],boost)&&boost){s.boostCooldown=BOOST_INTERVAL;s.bumperFlash[i]=.25;s.score+=50;s.events.push('bump');}}
- for(const [x,y,a,old] of [[LEFT.x,LEFT.y,s.left,oldL],[RIGHT.x,RIGHT.y,s.right,oldR]]){const [ex,ey]=flipEnd(x,y,a);if(segment(b,x,y,ex,ey,5,.75,pass===0?(a-old)/dt:0)&&pass===0)s.events.push('flip');}
- }
- v=Math.hypot(b.vx,b.vy);if(v>MAX_SPEED){b.vx*=MAX_SPEED/v;b.vy*=MAX_SPEED/v;v=MAX_SPEED;}
- // Pose only: neither animation nor pickups steer or accelerate the samurai.
- s.motion=v<105?'walk':'fly';if(v>12)s.direction=Math.abs(b.vx)>Math.abs(b.vy)?b.vx>0?'right':'left':b.vy>0?'down':'up';s.walkPhase+=v*dt/16;
- if(s.elapsed>=s.nextWave)spawnWave(s);
- if(!s.launching){attack(s);collect(s);for(const e of s.enemies){if(!e.alive)continue;const dx=b.x-e.x,dy=b.y-e.y,d=Math.hypot(dx,dy);if(d>0&&b.x<370){const speed=21+Math.min(30,s.elapsed*.12),nx=e.x+dx/d*speed*dt,ny=e.y+dy/d*speed*dt;if(clearPoint(nx,ny,6,s.bumpers)){e.x=nx;e.y=ny;}}if(distance(b,e)<R+7&&s.invincible===0){s.hp--;s.invincible=1.2;s.events.push('sting');if(s.hp<=0){s.lives--;s.hp=3;resetBall(s);s.events.push('drain');return;}}}}
- // Detect local confinement rather than low speed alone. A trapped ball returns to
- // the plunger for free; never inject a random steering force. Holding a flipper
- // to cradle a ball is intentional and does not trigger this escape.
- if(Math.hypot(b.x-s.stallX,b.y-s.stallY)>22){s.stallTime=0;s.stallX=b.x;s.stallY=b.y;}else if(!(b.y>480&&(input.left||input.right)))s.stallTime+=dt;else s.stallTime=0;
- if(s.stallTime>2.1){resetBall(s);s.events.push('unstuck');return;}
- if(b.y>H+8){if(s.saved>0)s.events.push('save');else{s.lives--;s.hp=3;s.events.push('drain');}resetBall(s);}
- s.grass=s.grass.filter(g=>g.alive);s.enemies=s.enemies.filter(e=>e.alive);
+export function pick(s,index) {
+  if(s.mode!=='pick'||!Number.isInteger(index)||!s.choices[index])return false;
+  const item=toolById(s.choices[index]);
+  s.inventory[item.id]+=item.uses;
+  s.mode='play'; s.choices=[];
+  s.events.push({type:'pickup',id:item.id});
+  checkLevel(s); // carry overflow across multiple levels from a single haul
+  return true;
+}
+function use(s,id,p) {
+  if(!s.inventory[id])return false;
+  s.inventory[id]--; at(s,'used',p,{id}); return true;
+}
+export function drop(s,x,y,type,amount=1,patch=null) {
+  const it={x,y,type,amount,patch,born:s.elapsed,readyAt:s.elapsed+PICKUP_DELAY,departed:false};
+  s.items.push(it); at(s,'reveal',it,{kind:type});
+  return it;
+}
+export const available=(s,it)=>it.departed&&s.elapsed>=it.readyAt;
+
+function refresh(s) {
+  // Harvest in another meadow (or hit a drum) before a cleared patch sprouts again.
+  for(const p of s.patches){
+    if(!p.taken||dist(p,s.ball)<80)continue;
+    if(p.lastHarvest===s.honey&&!s.regrowOnDrum)continue;
+    p.round++; p.cut=0; p.taken=p.revealed=p.cleared=false;
+    p.tufts.forEach(t=>t.cut=false);
+    at(s,'grow',p);
+  }
+}
+function invokeQueen(s) {
+  s.boss={x:195,y:120,hp:3,phase:0,latch:false,flash:0};
+  s.enemies.length=0;
+  s.events.push({type:'boss'});
+}
+export function collect(s,ring=false) {
+  ring=ring&&s.inventory.bell>0;
+  let rang=false;
+  const keep=[];
+  for(const it of s.items){
+    const d=dist(s.ball,it);
+    if(d>EXIT_RADIUS)it.departed=true;
+    if(!available(s,it)||(!ring&&d>PICKUP_RADIUS)){keep.push(it);continue;}
+    if(ring&&d>PICKUP_RADIUS)rang=true;
+    if(it.type==='hive'){
+      s.honey++; s.score+=500; s.xp+=10;
+      const patch=s.patches[it.patch];
+      if(patch){patch.taken=true;patch.lastHarvest=s.honey;}
+      at(s,'hive',it);
+      if(!s.boss&&s.honey>=GOAL)invokeQueen(s);
+      if(!s.boss){
+        const target=s.patches.find(p=>dist(s.ball,p)>125&&!s.enemies.some(e=>e.home===p.index)&&!p.taken);
+        if(target)guard(s,target);
+      }
+    }else{
+      s.coins+=it.amount; s.score+=it.amount*25; at(s,'coin',it,{amount:it.amount});
+    }
+  }
+  s.items=keep;
+  if(rang)use(s,'bell',s.ball);
+}
+
+function hurtEnemy(s,e) {
+  if(e===s.boss){
+    if(e.flash>0)return;
+    e.hp--; e.flash=.55; e.latch=true;
+    s.score+=1000; at(s,'bossHit',e,{hp:e.hp});
+    if(e.hp===0){
+      s.mode='win'; s.score+=3000+s.lives*500; s.events.push({type:'win'});
+    }
+  }else if(e.alive){
+    e.alive=false; s.defeated++; s.score+=150; s.xp+=3;
+    at(s,'defeat',e,{radius:BURST_RADIUS}); drop(s,e.x,e.y,'coin',2);
+    mow(s,e,BURST_RADIUS);
+  }
+}
+
+// At 240 Hz a fast slash crosses many tufts. Cut the entire swept strip even
+// between sound/animation beats. A meadow grants each reward just once.
+export function mow(s,origin,radius=REACH) {
+  let total=0;
+  const blades=[];
+  for(const p of s.patches){
+    if(p.cut===p.tufts.length||dist(p,origin)>radius+73)continue;
+    const before=p.cut;
+    function cut(t){
+      t.cut=true; p.cut++; total++; blades.push(t);
+    }
+    for(const t of p.tufts){
+      if(!t.cut&&(origin.x-t.x)**2+(origin.y-t.y)**2<=radius*radius)cut(t);
+    }
+    if(before===p.cut)continue;
+    if(!p.revealed&&p.cut*2>=p.tufts.length){
+      p.revealed=true;
+      drop(s,p.x,p.y,'hive',1,p.index);
+      if(p.cut<p.tufts.length&&use(s,'fan',p)){
+        for(const t of p.tufts)if(!t.cut)cut(t);
+      }
+    }
+    if(!p.cleared&&p.cut*5>=p.tufts.length*4){
+      p.cleared=true;
+      const side=p.x<195?1:-1;
+      const edge=p.tufts.reduce((best,t)=>
+        side*(t.x-best.x)-Math.abs(t.y-p.y)+Math.abs(best.y-p.y)>0?t:best);
+      // Keep a single stack at this edge, even if a previous harvest was left behind.
+      // Newly cut coins must still wait for a separate pass.
+      const prior=s.items.find(it=>it.type==='coin'&&it.patch===p.index);
+      if(prior)s.items.splice(s.items.indexOf(prior),1);
+      drop(s,edge.x,edge.y,'coin',3+(prior?.amount??0),p.index);
+      s.score+=200; s.xp+=2;
+      at(s,'clear',p);
+    }
+  }
+  if(total){
+    s.chain=s.chainLeft>0?s.chain+total:total;
+    s.chainLeft=.46; s.bestCut=Math.max(s.bestCut,s.chain);
+    s.cutCount+=total; s.score+=total*5;
+    at(s,'grass',origin,{blades,chain:s.chain});
+  }
+  return total;
+}
+function arc(s,b) {
+  s.slash=.15; s.swingDelay=.105;
+  at(s,'slash',b,{angle:Math.atan2(b.vy,b.vx)});
+  const speed=Math.hypot(b.vx,b.vy);
+  if(speed>0&&use(s,'star',b)){
+    const k=660/speed;
+    s.projectiles.push({...point(b),vx:b.vx*k,vy:b.vy*k,life:.69});
+  }
+}
+function attack(s,dt) {
+  const b=s.ball;
+  const grass=mow(s,b);
+  let hit=false;
+  if(!s.attackCooldown){
+    for(const e of s.enemies){
+      if(e.alive&&dist(e,b)<REACH+3){hurtEnemy(s,e);hit=true;}
+    }
+    const q=s.boss;
+    if(q&&!q.flash&&!q.latch&&dist(q,b)<REACH+12){hurtEnemy(s,q);hit=true;}
+  }
+  if(hit||(grass&&!s.swingDelay)){
+    arc(s,b);
+    if(hit)s.attackCooldown=.36;
+  }
+  for(const star of s.projectiles){
+    star.x+=star.vx*dt; star.y+=star.vy*dt; star.life-=dt;
+    mow(s,star,20);
+    for(const e of s.enemies)if(e.alive&&dist(star,e)<24)hurtEnemy(s,e);
+    if(s.boss&&dist(star,s.boss)<30&&!star.hitBoss){
+      hurtEnemy(s,s.boss);star.hitBoss=true;
+    }
+  }
+  s.projectiles=s.projectiles.filter(p=>p.life>0&&p.x>15&&p.x<374&&p.y>16&&p.y<550);
+}
+function thunder(s,drum) {
+  if(!s.inventory.bolt)return;
+  const nearest=arr=>arr.reduce((a,b)=>!a||dist(a,drum)>dist(b,drum)?b:a,null);
+  const enemy=s.boss??nearest(s.enemies.filter(e=>e.alive));
+  if(enemy?.flash>0)return;
+  const target=enemy??nearest(s.patches.filter(p=>!p.revealed));
+  if(!target||!use(s,'bolt',drum))return;
+  at(s,'lightning',drum,{end:point(target)});
+  if(enemy)hurtEnemy(s,enemy); else mow(s,target,48);
+}
+function patrol(s,dt) {
+  for(const e of s.enemies){
+    const p=s.patches[e.home];
+    e.phase+=dt*(1.45+.04*s.honey);
+    e.x=p.x+32*Math.cos(e.phase); e.y=p.y+18*Math.sin(e.phase);
+  }
+  const q=s.boss;
+  if(!q)return;
+  q.flash=Math.max(0,q.flash-dt);
+  q.phase+=dt*1.35;
+  q.x=195+100*Math.sin(q.phase); q.y=145-25*Math.cos(2*q.phase);
+  if(dist(q,s.ball)>58)q.latch=false;
+}
+function sting(s,e) {
+  if(s.invincible||!e.alive&&e!==s.boss)return;
+  if(use(s,'shell',s.ball))hurtEnemy(s,e);
+  else{
+    s.hp--; at(s,'sting',s.ball);
+    if(!s.hp){s.lives--;s.hp=3;resetBall(s);}
+  }
+  s.invincible=1.2;
+}
+
+export function step(s,input,dt) {
+  if(s.mode!=='play'&&s.mode!=='ready')return;
+  s.time+=dt;
+  for(let i=0;i<s.bumpers.length;i++)s.bumperFlash[i]=Math.max(0,s.bumperFlash[i]-dt);
+  for(const k of ['slash','swingDelay','chainLeft','attackCooldown','saved','boostCooldown','invincible'])
+    s[k]=Math.max(0,s[k]-dt);
+  const hits=move(s,input,dt);
+  if(s.mode==='ready')return;
+  s.elapsed+=dt;
+  const b=s.ball;
+  if(s.stallTime>2.1){resetBall(s);s.events.push({type:'unstuck'});return;}
+  if(b.y>H+8){
+    if(s.saved>0)s.events.push({type:'save'});
+    else if(!use(s,'charm',b)){s.lives--;s.hp=3;s.events.push({type:'drain'});}
+    resetBall(s);return;
+  }
+  if(!s.launching){
+    patrol(s,dt);
+    if(hits.drum)thunder(s,hits.drum);
+    if(s.mode==='win')return;
+    attack(s,dt);
+    if(s.mode==='win')return;
+    collect(s,!!s.inventory.bell&&hits.flip);
+    s.regrowOnDrum=!!hits.drum;
+    refresh(s);
+    for(const e of s.enemies)if(e.alive&&dist(b,e)<R+7)sting(s,e);
+    if(s.boss&&!s.boss.flash&&dist(b,s.boss)<R+12)sting(s,s.boss);
+    s.enemies=s.enemies.filter(e=>e.alive);
+    checkLevel(s);
+  }
 }

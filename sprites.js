@@ -1,22 +1,153 @@
-// One pre-rendered sprite atlas. Canvas2D drawImage uses the same source texture
-// for every queued actor; no claim of a single GPU draw call.
-const palette={K:'#172034',H:'#b66a32',F:'#ffe0ad',D:'#34243a',B:'#648fa8',R:'#db5549',S:'#f4f5d0',Y:'#f9cc55',W:'#d6e7d9',G:'#385e53',N:'#385969',L:'#f4a85e'};
-const front=['....KKK.....','...KHHHK....','..KKKKKKK...','..KFFFFFK...','...DFDFD....','...FFFFF....','..BBBKBBB...','.FBBRBRBBF..','...BBRBB....','...BBBBB....','...KK.KK....','...KK.KK....'];
-const back=['....KKK.....','...KHHHK....','..KKKKKKK...','..KHHHHHK...','...HHHHH....','...KKKKK....','..BBBKBBB...','.FBBNBNBBF..','...BBNBB....','...BBBBB....','...KK.KK....','...KK.KK....'];
-const side=['....KKK.....','...KHHHK....','..KKKKKKK...','...KHHFFK...','...KHFDF....','....FFFF....','...BBKKBB...','..BBRBBFS...','...BRB.SS...','...BBB..S...','...KK.KK....','...KK.KK....'];
-const bee=['..W.W..','.WW.WW.','..KKK..','.KYKYK.','KYKYKYK','.KKKKK.','..K.K..'];
-const hive=['..HHH..','.HYYYH.','HYYYYYH','HKKKKKH','HYYYYYH','HKKKKKH','.HYYYH.','..HHH..'];
-const tree=['..GGG..','.GGGGG.','GGGGGGG','..GGG..','.GGGGG.','GGGGGGG','...H...'];
-const CELL=32,SCALE=2,COLS=8;
+// Original pixel art. Small actors and tool icons share an atlas.
+const inks={
+  k:'#101428',p:'#38253e',s:'#786782',W:'#fffbe0',b:'#80c8d6',B:'#29799b',
+  n:'#284568',d:'#112e49',g:'#ec952b',y:'#ffd64e',o:'#bd521b',r:'#c6302c',
+  R:'#ff6351',u:'#ffb86c',f:'#ffdf9d',l:'#bbef73',a:'#50bf84',v:'#158062',
+  t:'#814032',h:'#29e7c5',c:'#aafafb',m:'#c395ff',M:'#7452bd'
+};
+const face=[
+  '..y....kk....y..',
+  '..ky..ksnk..yk..',
+  '...kykBBnkkgy...',
+  '..kkgybyyygkk...',
+  '..knBnygynnkk...',
+  '.kkkkyyyyggkkk..',
+  '...kufufufuk....',
+  '...kfkfffkfk....',
+  '...kufffffuk....',
+  '..krRRrrrrrk....',
+  '.kbkngygynkbk...',
+  '.kfkBnbnnBkfk...',
+  '..kkgggggokk....',
+  '...kBbndnBk.....'
+];
+const back=[
+  '..y....kk....y..',
+  '..ky..ksnk..yk..',
+  '...kykBBnkkgy...',
+  '..kkgyBnnngkk...',
+  '..knBbnBnnnkk...',
+  '.kkkngggggnkkk..',
+  '...kBnbnnndk....',
+  '...knnnnnddk....',
+  '...kyyyyygok....',
+  '..krRRrrrrrk....',
+  '.kbkBnkkrnkbk...',
+  '.kfkByyrRnkfk...',
+  '..kkyyRrgokk....',
+  '...kBnrnnBk.....'
+];
+const profile=[
+  '........kk...y..',
+  '......knbbk.yk..',
+  '.....kBBnnkyg...',
+  '....kBbnngygk...',
+  '...knBbnnyggk...',
+  '...kkBnyyyyygk..',
+  '....kddkuffk....',
+  '....knnkffkf....',
+  '..kkkngkffuk....',
+  '.RrrkRRRrrk....W',
+  'rR..knBBnkk...Wb',
+  '....kngnbufk.Wb.',
+  '....kgogykkyyb..',
+  '....knnnnkkyo...'
+];
+const tools={
+  star:[
+    '.......kk.......','.......kWk......','......kWbbk.....','......kWbnk.....',
+    '..kkkkkWbnk.....','..kWcbbbnnkkkk..','...kccnkknyyWk..','....knkgyknbk...',
+    '...kbnykgknk....','..kWyykknccbk...','..kkkknnbbbcWk..','.....knbWkkkkk..',
+    '.....knbWk......','.....kbbWk......','......kWk.......','.......k........'
+  ],
+  bolt:[
+    '.........kkk....','........kWyyk...','.......kyyyWk...','......kyyyyk....',
+    '.....kyyyyk..R..','....kyyyykkkkk..','...kyygyyyyyyk..','..kygoooyyyyk...',
+    '..kkkkkyyyyk....','.....kyyyyk.....','....kgyyyk......','...kgyyk..kk....',
+    '..kgyk....RR....','.kyk............','..k.............'
+  ],
+  bell:[
+    '......kkkk......','.....kRrrrk.....','.....kRkkrk.....','....kkggggkk....',
+    '...kWyyyyyygk...','..kWyygggyyygk..','..kyygyyygyygk..','..kyygyyygyygk..',
+    '..kgyyyyyyggok..','.kgggggggggggok.','.kWyyyyyyyyyygk.','.kkkkkkkkkkkkkk.',
+    '......kygk......','......krRk......','.....kRkkrk.....','.....kr..rk.....'
+  ],
+  charm:[
+    '......kkkk......','.....kggggk.....','....kWWWWWWk....','...kWrrrrrrWk...',
+    '...kWrWWWWrWk...','...kWrWrrWrWk...','...kWrrrrrrWk...','...kWrWrrWrWk...',
+    '...kWrWrrWrWk...','...kWrrrrrrWk...','...kWWWWWWWfk...','...kggyyyyggk...',
+    '...kkkkkkkkkk...','......kRRk......','.....krrrRk.....','.....kr..rk.....'
+  ],
+  fan:[
+    '......kkkk......','...kkkWWWWkkk...','..kWWWrrrrWWWk..','.kWWrRrWWrRrWWk.',
+    'kWWRrRrWWrRrRWWk','krWrRrrWWrrRrWrk','kkrWrRrWWrRrWrkk','.kkrWrRWWRrWrkk.',
+    '..kkygyyyygykk..','...kktyyyytkk...','.....kgyygk.....','......kyyk......',
+    '.......yg.......','......kggk......','......kttk......','.......kk.......'
+  ],
+  shell:[
+    '.......kk.......','......kyyk......','.....kyggyk.....','....kygyyggk....',
+    '...kyygyygggk...','..kyygygygyggk..','.kyygyygygygggk.','kWyyyyyygygyyggk',
+    'kogggyggyggyggok','.kkkkoRRookkkkk.','....krRrrRk.....','...krRk..krk....',
+    '..krRk....krk...','..krk......kk...','..kk............'
+  ]
+};
+const flip=rows=>rows.map(r=>[...r].reverse().join(''));
 export function createAtlas(){
- const frames=new Map(),canvas=document.createElement('canvas');canvas.width=CELL*COLS;canvas.height=CELL*4;const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;let idx=0;
- function add(name,rows){const x=idx%COLS*CELL,y=Math.floor(idx/COLS)*CELL;idx++;const width=Math.max(...rows.map(r=>r.length));const xx=x+Math.floor((CELL-width*SCALE)/2),yy=y+Math.floor((CELL-rows.length*SCALE)/2);rows.forEach((r,j)=>[...r].forEach((ch,i)=>{if(palette[ch]){ctx.fillStyle=palette[ch];ctx.fillRect(xx+i*SCALE,yy+j*SCALE,SCALE,SCALE)}}));frames.set(name,{x,y});}
- for(const [dir,base] of [['down',front],['up',back],['right',side],['left',side.map(r=>[...r].reverse().join(''))]]){
-   add(dir+'-idle',base);
-   for(let f=0;f<4;f++){const rows=base.slice();const legs=f===0?['...KK.KK....','..KK...KK...']:f===1?['....KKK.....','....KK.K....']:f===2?['...KK.KK....','....KK.KK...']:['....KKK.....','...K.KK.....'];rows[10]=dir==='left'?legs[0].split('').reverse().join(''):legs[0];rows[11]=dir==='left'?legs[1].split('').reverse().join(''):legs[1];if(f%2===1)rows[7]=base[7].replace('F','B');add(dir+'-walk'+f,rows);}
-   const fly=base.slice();fly[10]='...KKKK.....';fly[11]='....KK......';add(dir+'-fly',fly);
- }
- add('grass',['...G.G....','..GG.GG...','.GGGGGGG..','GGLGGGLGG.','.GGGGGGGG.','..GGGGGG..','...GHHG...'],);add('coin',['..HHH..','.HYYYH.','HYHYHYH','HYHYHYH','HYHYHYH','.HYYYH.','..HHH..']);add('hive',hive);add('bee0',bee);add('bee1',['.......','..W.W..','.WKKKW.','.KYKYK.','KYKYKYK','.KKKKK.','..K.K..']);add('tree',tree);
- return {canvas,frames};
+  const sheet=document.createElement('canvas'),frames=new Map();
+  const cell=20;
+  sheet.width=cell*8;sheet.height=cell*6;
+  const c=sheet.getContext('2d');
+  function add(key,rows){
+    const i=frames.size,x=i%8*cell,y=Math.floor(i/8)*cell;
+    const w=Math.max(...rows.map(r=>r.length));
+    rows.forEach((row,j)=>[...row].forEach((ch,k)=>{
+      if(inks[ch]){c.fillStyle=inks[ch];c.fillRect(x+k,y+j,1,1);}
+    }));
+    frames.set(key,{x,y,w,h:rows.length});
+  }
+  const legs=[
+    ['...knk..knk.....','..kkk....kkk....'],
+    ['....knkknk......','.....kk.kk......'],
+    ['...knk..knk.....','....kk...kkk....'],
+    ['....kknnkk......','...kk..kk.......']
+  ];
+  for(const [name,head] of [['down',face],['up',back],['right',profile],['left',profile]]){
+    const actor=feet=>name==='left'?flip(head.concat(feet)):head.concat(feet);
+    add(name+'-idle',actor(legs[0]));
+    for(let j=0;j<4;j++)add(name+'-walk'+j,actor(legs[j]));
+    add(name+'-fly',actor(['..kknk..knk.....','...kk...kk......']));
+  }
+  const wings=[
+    ['..kk.....kk..','.kcck...kcck.','.kWcbkkkbcWk.','..kbbkkkbbk..'],
+    ['.............','.............','.kkk.kkk.kkk.','kWcbkkkkkbcWk']
+  ];
+  wings.forEach((wing,i)=>add('bee'+i,wing.concat([
+    '..kkyyyyykk..','.kyykgggkyyk.','.kgWkrrrkWgk.','..kyyyyyyyk..',
+    '...kkgggkk...','....kkykk....','......k......'
+  ])));
+  add('queen',[
+    '......y.y.y......','..kk..yyyyy..kk..','.kWck.kyyyk.kcWk.',
+    '.kWcckkgggkkccWk.','..kbkkrrrrrkkbk..','...kgyyyyyyygk...',
+    '..kgkkrgggrkkgk..','..kyWWkrrrkWWyk..','..kgkkkkkkkkkgk..',
+    '...kyygggggyyk...','..kbkkyyyyykkbk..','.kbbk.kgggk.kbbk.',
+    '..kk...kgk...kk..','........k........'
+  ]);
+  add('hive',[
+    '.....kkk.....','....kttk.....','...kgggggk...','..kWyyyyygk..',
+    '.kgggooooggk.','kWyyyyyygyygk','kgggookkkoogk','kWyyygkkkyygk',
+    '.kggooggoook.','..kyyyyyygk..','...kgggggk...','....kkkkk....'
+  ]);
+  add('coin',[
+    '...kkkkk...','..kyyyggk..','.kWyygyygk.','kWygkkkgygk','kyygkWkgygk',
+    'kyygkWkgygk','kgygkkkgyok','.kgyyyyyok.','..kggggok..','...kkkkk...'
+  ]);
+  add('heart',['.kk.kk.','kRWkRRk','kRRRRrk','.kRrrk.','..krk..','...k...']);
+  for(const [id,rows] of Object.entries(tools))add(id,rows);
+  function draw(ctx,id,x,y,scale=1){
+    const f=frames.get(id);
+    if(!f)return;
+    const w=Math.round(f.w*scale),h=Math.round(f.h*scale);
+    ctx.drawImage(sheet,f.x,f.y,f.w,f.h,Math.round(x-w/2),Math.round(y-h/2),w,h);
+  }
+  return {sheet,frames,draw};
 }
-export function drawBatch(ctx,atlas,queue){for(const item of queue){const f=atlas.frames.get(item.name);if(!f)continue;const size=item.size??CELL;ctx.drawImage(atlas.canvas,f.x,f.y,CELL,CELL,Math.round(item.x-size/2),Math.round(item.y-size/2),size,size);}}

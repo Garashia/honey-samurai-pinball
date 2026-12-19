@@ -1,1 +1,61 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191728"><title>蜜蜂侍 — はちのすピンボール</title><link rel="stylesheet" href="style.css?v=3"></head><body><main class="machine"><header><div class="brand"><span class="mon">六</span><div><h1>蜜蜂侍 <small>HONEY SAMURAI</small></h1><p>はちのすピンボール</p></div></div><div class="tools"><button id="sound" aria-label="音を切り替える" aria-pressed="false">♪ 音 OFF</button><button id="newMap" aria-label="新しい地図">↻</button><button id="pause" aria-label="一時停止">Ⅱ</button></div></header><section class="scoreboard" aria-label="ゲーム状況"><div><span>得点</span><strong id="score">000000</strong></div><div><span>蜂の巣</span><strong id="hives">0</strong></div><div><span>小判</span><strong id="coins">0</strong></div><div><span>残機 / 体力</span><strong id="lives">3 / ♥♥♥</strong></div></section><div class="cabinet"><canvas id="game" width="416" height="576" aria-label="ピンボールの盤面"></canvas><div class="mapstatus"><span id="motion">待機</span><span id="timer">03:00</span><span id="mapSeed"></span></div><div id="notice" role="status" aria-live="polite">バネを長押しして離せ！</div><div id="overlay" class="overlay" hidden><h2 id="overlayTitle"></h2><p id="overlayText"></p><div id="shopItems" hidden></div><button id="restart">もう一度</button></div></div><div class="controls" aria-label="ピンボール操作"><button class="flip" id="left" aria-label="左フリッパー"><b>‹</b><span>左 <kbd>A / ←</kbd></span></button><button id="launch" aria-label="発射バネ"><div class="meter"><i id="power"></i></div><b>↟</b><span>発射 <kbd>SPACE</kbd></span></button><button class="flip" id="right" aria-label="右フリッパー"><b>›</b><span>右 <kbd>D / →</kbd></span></button></div><footer><span>草を斬り、再通過して拾得。30秒ごとに商店。</span><span id="best">最高 000000</span></footer></main><script type="module" src="game.js?v=3"></script></body></html>
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <title>蜜蜂侍 ｜ はちのすピンボール</title>
+  <link rel="stylesheet" href="./style.css?v=4">
+</head>
+<body>
+  <canvas id="scenery" aria-hidden="true"></canvas>
+  <main class="machine">
+    <header>
+      <div class="title">
+        <canvas data-art="right-idle" aria-hidden="true"></canvas>
+        <div><h1>蜜蜂侍</h1><small>はちのすピンボール</small></div>
+      </div>
+      <div class="options">
+        <button id="sound" aria-pressed="false" aria-label="効果音を切り替える">♪ OFF</button>
+        <button id="newMap" aria-label="新しい地図" title="新しい地図">↻</button>
+        <button id="pause" aria-label="一時停止" title="一時停止・遊び方">Ⅱ</button>
+      </div>
+    </header>
+    <section class="stats" aria-label="ゲーム状況">
+      <div class="counts">
+        <div><small>得点</small><strong id="score">000000</strong></div>
+        <div class="withIcon"><canvas data-art="hive"></canvas><div><small>蜂の巣</small><strong id="hives">0 / 12</strong></div></div>
+        <div class="withIcon"><canvas data-art="coin"></canvas><div><small>小判</small><strong id="coins">0</strong></div></div>
+        <div><small>残機 ／ 体力</small><strong id="lives">3　♥♥♥</strong></div>
+      </div>
+      <div class="xp"><b id="level">Lv. 1</b><div class="track"><i id="progress"></i></div><span id="xp">0 / 24 XP</span></div>
+    </section>
+    <div class="cabinet">
+      <canvas id="game" width="416" height="576" aria-label="蜜蜂侍のピンボール盤面"></canvas>
+      <div class="overlay" id="overlay" hidden>
+        <section class="panel" role="dialog" aria-modal="true" aria-labelledby="overlayTitle">
+          <h2 id="overlayTitle"></h2>
+          <p id="overlayText"></p>
+          <div id="choices" hidden></div>
+          <div id="details" hidden></div>
+          <div class="actions">
+            <button class="secondary" id="alternative" hidden></button>
+            <button class="primary" id="restart"></button>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div id="strip">
+      <span id="notice" role="status">発射を長押しして離す</span>
+      <div id="belt" aria-label="持ち物"></div>
+    </div>
+    <div class="controls" aria-label="ピンボール操作">
+      <button id="left" aria-label="左フリッパー"><i class="bar"></i><span>左 <kbd>A / ←</kbd></span></button>
+      <button id="launch" aria-label="発射バネ"><i class="spring">↑</i><span>発射 <kbd>SPACE</kbd></span><i id="power"></i></button>
+      <button id="right" aria-label="右フリッパー"><span>右 <kbd>D / →</kbd></span><i class="bar"></i></button>
+    </div>
+    <footer><span id="mission">草を半分刈って、光った巣を拾おう</span><span id="best">最高 000000</span></footer>
+  </main>
+  <script type="module" src="./game.js?v=4"></script>
+</body>
+</html>
