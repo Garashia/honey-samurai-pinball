@@ -74,3 +74,9 @@
 
 - field.js で固定240 Hz、接触解決3回、最高速度1050 px/s。太鼓は全体で0.2秒の再加速制限、加速上限840 px/s。盤面と道具候補にはシードを使い、侍の軌道にランダム補正を加えません。約2.1秒間動けないときは、バーで意図的に保持している場合を除き、残機を消費せず発射台へ戻します。
 - physics.js で戦闘と報酬、equipment.js で装備と進化、field-items.js と field-art.js でフィールドアイテムの効果と演出を処理。Canvas 2Dで416×576の盤面を描き、背景、草、キャラクター画像を再利用。歩きや向きは移動速度から決めます。
+
+## 制作について / AI-generated project
+
+本プロジェクトは、Garashia の指示に基づき、ChatGPT（OpenAI）が生成・実装しました。
+
+This project was generated and developed by ChatGPT (OpenAI) following Garashia's directions.
